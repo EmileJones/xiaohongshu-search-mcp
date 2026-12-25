@@ -21,6 +21,17 @@ COPY package.json ./
 RUN install -d -m 0700 -o node -g node "$XIAOHONGSHU_PROFILE"
 USER node
 
+FROM runtime AS novnc
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends novnc websockify x11vnc x11-utils xvfb \
+    && rm -rf /var/lib/apt/lists/*
+RUN install -d -m 1777 /tmp/.X11-unix
+COPY --chmod=755 scripts/novnc-login.sh /usr/local/bin/novnc-login
+USER node
+EXPOSE 6080
+CMD ["novnc-login"]
+
 FROM runtime AS mcp
 EXPOSE 3001
 CMD ["node", "dist/index.js"]

@@ -67,6 +67,28 @@ docker run --rm --name xiaohongshu-qr-login --init --shm-size=512m \
 docker cp "xiaohongshu-qr-login:<QR_CODE_PATH 的值>" ./xiaohongshu-login.png
 ```
 
+### 通过 noVNC 打开网页登录
+
+需要在浏览器里操作小红书登录界面时，构建并启动一次性登录容器，使用同一个资料卷。
+
+```sh
+docker build --target novnc -t xiaohongshu-mcp:novnc .
+docker run --rm --init --shm-size=512m \
+  -p 127.0.0.1:6080:6080 \
+  --mount type=volume,source=xiaohongshu-mcp-profile,target=/var/lib/xiaohongshu-mcp \
+  xiaohongshu-mcp:novnc
+```
+
+Docker 运行在远程主机时，在本机建立 SSH 端口转发。
+
+```sh
+ssh -N -L 6080:127.0.0.1:6080 user@docker-host
+```
+
+看到 `noVNC is ready` 后，在本机打开 `http://127.0.0.1:6080/vnc.html`，点击 **Connect** 并在 Chromium 中完成登录。快照复验并保存后，登录容器退出。noVNC 端口只发布到 Docker 宿主机的回环地址。
+
+### 启动 MCP 服务
+
 启动服务时只读挂载同一资料卷。
 
 ```sh

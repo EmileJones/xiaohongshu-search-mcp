@@ -6,3 +6,5 @@
 !tsconfig.json
 !src/
 !src/**
+!scripts/
+!scripts/novnc-login.sh
