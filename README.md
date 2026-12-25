@@ -38,6 +38,46 @@ Linux 缺少 Chromium 系统库时，运行 `npx playwright install-deps chromiu
 
 `XIAOHONGSHU_CONFIG` 可以指定配置文件位置。配置文件中的相对资料目录以该文件所在目录为基准。HTTP 入口拒绝带 Origin 的请求。
 
+## Docker 部署
+
+在项目根目录构建镜像并创建登录资料卷。
+
+```sh
+docker build --target mcp -t xiaohongshu-mcp:local .
+docker volume create xiaohongshu-mcp-profile
+```
+
+使用小红书 App 扫描容器输出的二维码并在手机上确认。CLI 在复验后把快照保存到资料卷。
+
+```sh
+docker run --rm -it --init --shm-size=512m \
+  --mount type=volume,source=xiaohongshu-mcp-profile,target=/var/lib/xiaohongshu-mcp \
+  xiaohongshu-mcp:local node dist/login/index.js --qrcode
+```
+
+需要 PNG 时，在第一个终端运行登录容器，在第二个终端将输出中 `QR_CODE_PATH` 的路径复制出来。二维码刷新后可重跑复制命令，扫码确认后删除宿主机上的副本。
+
+```sh
+docker run --rm --name xiaohongshu-qr-login --init --shm-size=512m \
+  --mount type=volume,source=xiaohongshu-mcp-profile,target=/var/lib/xiaohongshu-mcp \
+  xiaohongshu-mcp:local node dist/login/index.js --qrcode-image
+```
+
+```sh
+docker cp "xiaohongshu-qr-login:<QR_CODE_PATH 的值>" ./xiaohongshu-login.png
+```
+
+启动服务时只读挂载同一资料卷。
+
+```sh
+docker run -d --name xiaohongshu-mcp --init --shm-size=512m \
+  -p 127.0.0.1:3001:3001 \
+  --mount type=volume,source=xiaohongshu-mcp-profile,target=/var/lib/xiaohongshu-mcp,readonly \
+  xiaohongshu-mcp:local
+```
+
+在 Docker 宿主机通过 `http://127.0.0.1:3001/mcp` 连接。重新登录并替换快照后，服务会在下次工具调用时加载新会话。
+
 ## 工具
 
 | 工具 | 参数 | 返回 |
