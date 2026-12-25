@@ -7,12 +7,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "preexperiment:login": "playwright install --no-shell chromium",
-    "experiment:login": "node experiments/login.mjs",
-    "preexperiment:verify": "playwright install --no-shell chromium",
-    "experiment:verify": "node experiments/login.mjs --verify",
     "pretest": "playwright install --no-shell chromium",
-    "test": "npm run build && node --test tests/*.test.mjs experiments/*.test.mjs",
+    "test": "npm run build && node --test tests/*.test.mjs",
     "build": "tsc -p tsconfig.json",
     "check": "tsc -p tsconfig.json --noEmit",
     "start": "node dist/index.js",

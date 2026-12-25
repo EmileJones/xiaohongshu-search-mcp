@@ -2,6 +2,12 @@ node_modules/
 .chromium-libs/
 dist/
 .xiaohongshu-profile/
-experiments/.local/
-config.json
-.happier/uploads/
+/config.json
+/docs/
+/experiments/
+/.happier/uploads/
+/.idea/
+.env
+.env.*
+storage-state.json
+/xiaohongshu-login.png
