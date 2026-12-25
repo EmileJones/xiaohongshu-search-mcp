@@ -1,12 +1,16 @@
-# 小红书搜索 MCP
+# 小红书 MCP
 
-用 Playwright Chromium 通过小红书官网搜索笔记，读取正文、相册、主评论和楼中楼。文本工具提供从 0 开始的图片序号，需要查看时再调用单图工具。
+让 MCP 客户端搜索小红书笔记，阅读正文、相册、评论和楼中楼，并按序号查看单张图片。服务通过 Playwright 驱动 Chromium，默认无头运行，支持 `stdio` 和 Streamable HTTP。七个工具均为只读。
 
-## 安装与登录
+[快速开始](#快速开始) · [Docker](#docker) · [工具列表](#工具列表) · [可选配置](#可选配置) · [开发与发布](#开发与发布)
 
-需要 Node.js 24 或更高版本。
+## 快速开始
 
-```sh
+### 1. 安装和构建
+
+在项目目录使用 Node.js 24 或更高版本运行。
+
+```bash
 npm ci
 npm run browser:install
 npm run build
@@ -14,121 +18,164 @@ npm run build
 
 Linux 缺少 Chromium 系统库时，运行 `npx playwright install-deps chromium`。
 
-有桌面环境时运行 `npm run login`。无桌面环境可运行 `npm run login:qrcode` 或 `npm run login:qrcode:image`，用小红书 App 扫码并确认。登录 CLI 使用新浏览器上下文复验后保存快照。默认路径为 `.xiaohongshu-profile/storage-state.json`。运行 `npm run login:check` 可以验证现有会话。
+### 2. 登录小红书
 
-### 有窗口手动调试
+- `npm run login` 打开 Chromium，在网页中完成登录。
+- `npm run login:qrcode` 在终端显示二维码，用小红书 App 扫码并确认。
+- `npm run login:qrcode:image` 生成二维码 PNG，并输出 `QR_CODE_PATH`。请在命令仍运行时查看该图片。二维码更新时，脚本会替换图片并再次输出路径。
 
-运行 `npm run test:manual`，用独立的 Chromium 窗口打开小红书发现页。该命令读取现有登录快照，允许网页正常加载图片。调试期间的浏览器状态留在该窗口，关闭标签页或窗口，或按 Ctrl+C，可结束进程。
+登录脚本会用新浏览器上下文复验会话，再保存至 `.xiaohongshu-profile/storage-state.json`。默认等待 60 秒。超时或取消时保留原有快照，脚本会清理本次生成的二维码。运行 `npm run login:check` 可检查现有快照。重新登录并保存快照后，运行中的服务会在下一次工具调用时加载新会话。
 
-## 启动
+### 3. 连接 MCP 客户端
 
-- Streamable HTTP 默认运行在 `http://127.0.0.1:3001/mcp`。启动命令为 `npm start`。
-- stdio 使用 `XIAOHONGSHU_TRANSPORT=stdio node dist/index.js`。从其他目录配置 MCP 客户端时，使用 `dist/index.js` 的绝对路径。
+运行 `npm start` 后，在客户端添加 Streamable HTTP 地址 `http://127.0.0.1:3001/mcp`。
 
-可通过环境变量配置服务，或在项目根目录创建本地 `config.json`。环境变量优先。
+使用 stdio 的客户端可以配置以下启动命令，将路径替换为本机的绝对路径。
 
-| 环境变量 | 配置文件字段 | 默认 |
-| --- | --- | --- |
-| `XIAOHONGSHU_TRANSPORT` | `server.transport` | `http` |
-| `XIAOHONGSHU_HTTP_HOST` | `server.host` | `127.0.0.1` |
-| `XIAOHONGSHU_HTTP_PORT` | `server.port` | `3001` |
-| `XIAOHONGSHU_API_KEY` | `server.apiKey` | 可选，设置后 HTTP 需要 Bearer 认证 |
-| `XIAOHONGSHU_PROFILE` | `browser.profileDir` | `.xiaohongshu-profile` |
-| `XIAOHONGSHU_HEADED` | `browser.headed` | 无头模式，设为 `1` 启用窗口 |
-| `XIAOHONGSHU_LOGIN_TIMEOUT_MS` | `login.timeoutMs` | `60000` |
-| `XIAOHONGSHU_MAX_PAGES` | `pageCache.maxPages` | `6` |
-| `XIAOHONGSHU_PAGE_IDLE_TTL_MS` | `pageCache.idleTtlMs` | `300000` |
-| `XIAOHONGSHU_BROWSER_TASK_TIMEOUT_SECONDS` | `pageCache.taskTimeoutSeconds` | `45` |
+```json
+{
+  "mcpServers": {
+    "xiaohongshu-search": {
+      "command": "node",
+      "args": ["/absolute/path/to/xiaohongshu-search/dist/index.js"],
+      "env": { "XIAOHONGSHU_TRANSPORT": "stdio" }
+    }
+  }
+}
+```
 
-`XIAOHONGSHU_CONFIG` 可以指定配置文件位置。配置文件中的相对资料目录以该文件所在目录为基准。HTTP 入口拒绝带 Origin 的请求。
+MCP 握手中的机器名为 `xiaohongshu-search`，显示名为「小红书 MCP」。
 
-## Docker 部署
+## Docker
 
-在项目根目录构建镜像并创建登录资料卷。
+### 1. 准备镜像
 
-```sh
+从源码构建，按需构建 noVNC 镜像。
+
+```bash
 docker build --target mcp -t xiaohongshu-mcp:local .
+docker build --target novnc -t xiaohongshu-mcp:novnc .
 docker volume create xiaohongshu-mcp-profile
 ```
 
-使用小红书 App 扫描容器输出的二维码并在手机上确认。CLI 在复验后把快照保存到资料卷。
+GitHub 仓库发布首个正式版本后，也可以从该仓库的 GHCR 包拉取镜像。镜像路径为 `ghcr.io/<owner>/<repository>`，使用小写。服务镜像使用 `latest` 或版本号，例如 `0.1.0`，noVNC 镜像使用 `novnc` 或 `novnc-0.1.0`。使用发布镜像时，将下文的本地镜像名换成对应的 GHCR 镜像名。
 
-```sh
+### 2. 在容器中登录
+
+任选下面一种方式。登录容器会将通过复验的快照写入同一个数据卷。
+
+<details>
+<summary>方式 A · 终端扫码</summary>
+
+```bash
 docker run --rm -it --init --shm-size=512m \
   --mount type=volume,source=xiaohongshu-mcp-profile,target=/var/lib/xiaohongshu-mcp \
   xiaohongshu-mcp:local node dist/login/index.js --qrcode
 ```
 
-需要 PNG 时，在第一个终端运行登录容器，在第二个终端将输出中 `QR_CODE_PATH` 的路径复制出来。二维码刷新后可重跑复制命令，扫码确认后删除宿主机上的副本。
+看到二维码后，用小红书 App 扫码并确认。
 
-```sh
+</details>
+
+<details>
+<summary>方式 B · 复制二维码 PNG</summary>
+
+```bash
 docker run --rm --name xiaohongshu-qr-login --init --shm-size=512m \
   --mount type=volume,source=xiaohongshu-mcp-profile,target=/var/lib/xiaohongshu-mcp \
   xiaohongshu-mcp:local node dist/login/index.js --qrcode-image
 ```
 
-```sh
+看到 `QR_CODE_PATH` 后，在另一个终端复制 PNG。二维码刷新后可再次复制，扫码后删除宿主机上的副本。
+
+```bash
 docker cp "xiaohongshu-qr-login:<QR_CODE_PATH 的值>" ./xiaohongshu-login.png
 ```
 
-### 通过 noVNC 打开网页登录
+</details>
 
-需要在浏览器里操作小红书登录界面时，构建并启动一次性登录容器，使用同一个资料卷。
+<details>
+<summary>方式 C · 通过 noVNC 登录</summary>
 
-```sh
-docker build --target novnc -t xiaohongshu-mcp:novnc .
+```bash
 docker run --rm --init --shm-size=512m \
   -p 127.0.0.1:6080:6080 \
   --mount type=volume,source=xiaohongshu-mcp-profile,target=/var/lib/xiaohongshu-mcp \
   xiaohongshu-mcp:novnc
 ```
 
-Docker 运行在远程主机时，在本机建立 SSH 端口转发。
+看到 `noVNC is ready` 后，打开 `http://127.0.0.1:6080/vnc.html`，点击 **Connect**，在 Chromium 中完成登录。保存快照后容器退出。
 
-```sh
+如果 Docker 在远程主机运行，先在本机建立 SSH 转发。
+
+```bash
 ssh -N -L 6080:127.0.0.1:6080 user@docker-host
 ```
 
-看到 `noVNC is ready` 后，在本机打开 `http://127.0.0.1:6080/vnc.html`，点击 **Connect** 并在 Chromium 中完成登录。快照复验并保存后，登录容器退出。noVNC 端口只发布到 Docker 宿主机的回环地址。
+</details>
 
-### 启动 MCP 服务
+### 3. 启动服务
 
-启动服务时只读挂载同一资料卷。
+服务容器只读挂载同一个数据卷，在宿主机回环地址提供 Streamable HTTP。
 
-```sh
+```bash
 docker run -d --name xiaohongshu-mcp --init --shm-size=512m \
   -p 127.0.0.1:3001:3001 \
   --mount type=volume,source=xiaohongshu-mcp-profile,target=/var/lib/xiaohongshu-mcp,readonly \
   xiaohongshu-mcp:local
 ```
 
-在 Docker 宿主机通过 `http://127.0.0.1:3001/mcp` 连接。重新登录并替换快照后，服务会在下次工具调用时加载新会话。
+从 Docker 宿主机连接 `http://127.0.0.1:3001/mcp`。如需传入宿主机已设置的密钥，可在 `docker run` 中加入 `-e XIAOHONGSHU_API_KEY`。
 
-## 工具
+## 工具列表
 
-| 工具 | 参数 | 返回 |
+| 工具 | 必填参数 | 可选参数 | 返回内容 |
+| --- | --- | --- | --- |
+| `xiaohongshu_check_login` | 无 | 无 | 账户状态、说明和首页笔记可读性 |
+| `xiaohongshu_search_notes` | `keyword` | `offset`、`limit` | 笔记摘要和 `noteId` |
+| `xiaohongshu_get_note` | `noteId` | 无 | 正文、来源链接和有序相册索引 |
+| `xiaohongshu_view_note_image` | `noteId`、`imageIndex` | 无 | 单张相册图片 |
+| `xiaohongshu_list_comments` | `noteId` | `offset`、`limit` | 主评论、`rootCommentId` 和配图索引 |
+| `xiaohongshu_list_comment_replies` | `noteId`、`rootCommentId` | `offset`、`limit` | 指定主评论下的回复、`replyId` 和配图索引 |
+| `xiaohongshu_view_comment_image` | `noteId`、`rootCommentId`、`imageIndex` | `replyId` | 指定主评论或回复的一张配图 |
+
+**读取笔记。** 先搜索，再用结果中的 `noteId` 调用详情或评论工具。若工具返回 `note_unavailable`，可重新搜索以更新会话内的卡片链接。读取楼中楼时，使用对应笔记下的 `rootCommentId`。查看回复配图时，再带上该楼内的 `replyId`。
+
+**分页。** `offset` 从 0 开始，`limit` 的范围是 1–50。搜索默认 10 条，主评论和回复默认 20 条。结果为 `{ items, page: { hasMore } }`。当 `hasMore` 为 `true` 时，用当前 `offset` 加上返回条数继续读取。为 `false` 时停止，页面已到末尾或本次未能获取更多。确认末尾的列表可在同一登录会话内复用 5 分钟。
+
+**图片。** 相册和评论配图的 `imageIndex` 从 0 开始。文本工具拦截浏览器的图片和媒体请求。图片工具按需取一张，支持 WebP、JPEG、PNG 和 GIF，单图上限 5 MiB，成功时返回一个 MCP `image` 块。
+
+**登录检查。** `status` 表示是否确认账户会话，`homepageNote` 单独表示首页笔记探测结果。`readable` 表示实际读到笔记，`unavailable` 表示遇到明确限制或目标不可用，`skipped` 表示未确认登录，`unknown` 表示观测不足。
+
+## 可选配置
+
+可以在项目根目录创建本地 `config.json`，也可通过 `XIAOHONGSHU_CONFIG` 指定其他 JSON 文件。相对资料目录以配置文件所在目录为基准。优先级为 **环境变量 > JSON 文件 > 内置默认值**。
+
+| 配置文件字段 | 默认值 | 环境变量覆盖 |
 | --- | --- | --- |
-| `xiaohongshu_check_login` | 无 | 账号会话 `status`、说明 `message` 和首页笔记探测 `homepageNote` |
-| `xiaohongshu_search_notes` | `keyword`、可选 `offset`、`limit` | 笔记摘要与 `noteId` |
-| `xiaohongshu_get_note` | `noteId` | 正文与相册索引 |
-| `xiaohongshu_view_note_image` | `noteId`、`imageIndex` | 单张相册图片 |
-| `xiaohongshu_list_comments` | `noteId`、可选 `offset`、`limit` | 主评论、`rootCommentId` 与配图索引 |
-| `xiaohongshu_list_comment_replies` | `noteId`、`rootCommentId`、可选 `offset`、`limit` | 该主评论的回复、`replyId` 与配图索引 |
-| `xiaohongshu_view_comment_image` | `noteId`、`rootCommentId`、`imageIndex`、可选 `replyId` | 省略 `replyId` 时取主评论配图，提供时取该楼内的回复配图 |
+| `server.transport` | `"http"` | `XIAOHONGSHU_TRANSPORT` |
+| `server.host` | `"127.0.0.1"`，容器内为 `"0.0.0.0"` | `XIAOHONGSHU_HTTP_HOST` |
+| `server.port` | `3001` | `XIAOHONGSHU_HTTP_PORT` |
+| `server.apiKey` | 未设置，启用后 HTTP 需要 Bearer 认证 | `XIAOHONGSHU_API_KEY` |
+| `browser.profileDir` | `.xiaohongshu-profile`，容器内为 `/var/lib/xiaohongshu-mcp` | `XIAOHONGSHU_PROFILE` |
+| `browser.headed` | `false` | `XIAOHONGSHU_HEADED`，设为 `1` 启用窗口 |
+| `login.timeoutMs` | `60000` | `XIAOHONGSHU_LOGIN_TIMEOUT_MS` |
+| `pageCache.maxPages` | `6` | `XIAOHONGSHU_MAX_PAGES` |
+| `pageCache.idleTtlMs` | `300000` | `XIAOHONGSHU_PAGE_IDLE_TTL_MS` |
+| `pageCache.taskTimeoutSeconds` | `45` | `XIAOHONGSHU_BROWSER_TASK_TIMEOUT_SECONDS` |
 
-搜索后使用结果中的 `noteId` 打开笔记。标签页回收后，服务用该会话保存的原始卡片链接打开笔记。若链接缺失、过期或无法打开，工具返回 `note_unavailable`，重新搜索可更新链接。`sourceLink` 用于标注来源。
+HTTP 入口拒绝带 `Origin` 的请求。达到浏览器任务时限时，工具返回 `timeout`，超时的工作页在后台关闭。
 
-评论 ID 按所属笔记定位，回复 ID 还须属于指定的主评论。目标评论在对应范围内找不到时，工具返回 `comment_unavailable`。
+## 开发与发布
 
-旧版客户端需改用业务 ID 参数。`noteRef` 改为 `noteId`，`rootCommentRef` 改为 `rootCommentId`，`commentRef` 改为 `rootCommentId` 和可选 `replyId`。
-
-列表的 `page.hasMore` 为 `true` 时，可用当前 `offset` 加上返回条数继续读取。账号状态与首页笔记探测独立。`homepageNote` 为 `readable` 表示实测可读，`unavailable` 表示官网有明确限制或目标不可用，`skipped` 表示未确认账号登录，`unknown` 表示未找到可用卡片或观测不足。
-
-网页确认末尾后，服务可在同一登录会话内复用完整的搜索结果、主评论和回复列表。列表快照最多保留 5 分钟，同一会话内最多缓存 256 份，也可在浏览器标签页回收后继续分页。
-
-## 开发检查
-
-```sh
+```bash
 npm run check
 npm test
+npm run test:manual
 ```
+
+`test:manual` 用已有快照打开独立的有头 Chromium，允许图片正常加载。关闭窗口、标签页或按 `Ctrl+C` 可退出。
+
+[CI 工作流](.github/workflows/ci.yml) 在分支提交和 PR 上运行类型检查、测试和两个 Docker 目标的构建配置检查。[发布工作流](.github/workflows/docker.yml) 在推送 `vMAJOR.MINOR.PATCH` 标签时运行。发布标签必须与 `package.json` 和 `package-lock.json` 的版本一致。CI 通过后构建 `mcp`、`novnc` 镜像，发布到 GHCR 并创建 GitHub Release。
+
+登录快照、二维码、`config.json`、`.env*`、本地实验和设计文档，以及依赖与构建产物均保存在本地。
