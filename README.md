@@ -16,6 +16,10 @@ Linux 缺少 Chromium 系统库时，运行 `npx playwright install-deps chromiu
 
 有桌面环境时运行 `npm run login`。无桌面环境可运行 `npm run login:qrcode` 或 `npm run login:qrcode:image`，用小红书 App 扫码并确认。登录 CLI 使用新浏览器上下文复验后保存快照。默认路径为 `.xiaohongshu-profile/storage-state.json`。运行 `npm run login:check` 可以验证现有会话。
 
+### 有窗口手动调试
+
+运行 `npm run test:manual`，用独立的 Chromium 窗口打开小红书发现页。该命令读取现有登录快照，允许网页正常加载图片。调试期间的浏览器状态留在该窗口，关闭标签页或窗口，或按 Ctrl+C，可结束进程。
+
 ## 启动
 
 - Streamable HTTP 默认运行在 `http://127.0.0.1:3001/mcp`。启动命令为 `npm start`。

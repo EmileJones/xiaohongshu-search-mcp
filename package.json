@@ -20,7 +20,8 @@
     "login:check": "npm run --silent build && node dist/login/check.js",
     "login:qrcode": "npm run --silent build && node dist/login/index.js --qrcode",
     "login:qrcode:image": "npm run --silent build && node dist/login/index.js --qrcode-image",
-    "browser:install": "playwright install --no-shell chromium"
+    "browser:install": "playwright install --no-shell chromium",
+    "test:manual": "npm run --silent build && node dist/manual-test.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
