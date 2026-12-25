@@ -33,6 +33,7 @@ test("stdio connects to the actual server and lists its tools", { timeout: 20_00
   const client = new Client({ name: "stdio-test", version: "1.0.0" });
   t.after(() => client.close());
   await client.connect(transport);
+  assert.equal(client.getServerVersion()?.name, "xiaohongshu-search");
   assert.equal((await client.listTools()).tools.length, 7);
   const result = await client.callTool({ name: "xiaohongshu_get_note", arguments: { noteRef: "invalid" } });
   assert.equal(result.isError, true);
@@ -79,6 +80,7 @@ test("Streamable HTTP checks route, method, Origin, Bearer and serves MCP", { ti
   });
   t.after(() => client.close());
   await client.connect(transport);
+  assert.equal(client.getServerVersion()?.name, "xiaohongshu-search");
   assert.equal((await client.listTools()).tools.length, 7);
   const result = await client.callTool({ name: "xiaohongshu_list_comments", arguments: { noteRef: "invalid" } });
   assert.equal(result.isError, true);

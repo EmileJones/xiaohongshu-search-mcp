@@ -8,7 +8,7 @@ export function createMcpServer(providers: readonly McpProvider[]): McpServer {
     if (names.has(tool.name)) throw new Error(`Duplicate MCP tool name: ${tool.name}`);
     names.add(tool.name);
   }
-  const server = new McpServer({ name: "zhihu-search", version: "0.1.0" });
+  const server = new McpServer({ name: "xiaohongshu-search", version: "0.1.0" });
   for (const tool of tools) tool.register(server);
   return server;
 }
