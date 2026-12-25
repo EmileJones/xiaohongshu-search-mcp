@@ -9,6 +9,9 @@ import test from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import manifest from "../package.json" with { type: "json" };
+
+const serverIdentity = { name: "xiaohongshu-search", title: "小红书 MCP", version: manifest.version };
 
 async function freePort() {
   const socket = net.createServer();
@@ -33,7 +36,7 @@ test("stdio connects to the actual server and lists its tools", { timeout: 20_00
   const client = new Client({ name: "stdio-test", version: "1.0.0" });
   t.after(() => client.close());
   await client.connect(transport);
-  assert.equal(client.getServerVersion()?.name, "xiaohongshu-search");
+  assert.deepEqual(client.getServerVersion(), serverIdentity);
   assert.equal((await client.listTools()).tools.length, 7);
   const result = await client.callTool({ name: "xiaohongshu_get_note", arguments: { noteRef: "invalid" } });
   assert.equal(result.isError, true);
@@ -80,7 +83,7 @@ test("Streamable HTTP checks route, method, Origin, Bearer and serves MCP", { ti
   });
   t.after(() => client.close());
   await client.connect(transport);
-  assert.equal(client.getServerVersion()?.name, "xiaohongshu-search");
+  assert.deepEqual(client.getServerVersion(), serverIdentity);
   assert.equal((await client.listTools()).tools.length, 7);
   const result = await client.callTool({ name: "xiaohongshu_list_comments", arguments: { noteRef: "invalid" } });
   assert.equal(result.isError, true);
