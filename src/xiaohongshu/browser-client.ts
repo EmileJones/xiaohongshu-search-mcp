@@ -1,3 +1,4 @@
+import { beforeDeadline } from "../browser/deadline.js";
 import type { BrowserSession } from "../browser/session.js";
 import type { AppConfig } from "../config/types.js";
 import type { BrowserTab } from "./browser-tab.js";
@@ -118,7 +119,7 @@ export class BrowserXiaohongshuClient implements XiaohongshuOperations {
 
   private async begin() {
     const deadline = Date.now() + this.config.taskTimeoutSeconds * 1000;
-    const version = await this.browser.refresh();
+    const version = await beforeDeadline(deadline, () => this.browser.refresh());
     remainingTime(deadline);
     if (this.closed) throw new XiaohongshuError("internal_error", "小红书服务已关闭。");
     if (this.session && this.session.version > version) throw this.inactive();
@@ -161,9 +162,8 @@ export class BrowserXiaohongshuClient implements XiaohongshuOperations {
   }
 
   private viewImage(candidates: string[] | undefined, deadline: number) {
-    const timeout = remainingTime(deadline);
     if (!candidates?.length) throw new XiaohongshuError("image_index_unavailable", "无法定位该序号的图片。");
-    return downloadImage(candidates, undefined, timeout);
+    return beforeDeadline(deadline, () => downloadImage(candidates, undefined, remainingTime(deadline)));
   }
 
   private inactive(): XiaohongshuError {

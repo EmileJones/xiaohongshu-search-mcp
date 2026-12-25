@@ -37,7 +37,9 @@ export class BrowserTab {
   run<T>(caller: CurrentPage, action: (page: Page) => Promise<T>): Promise<T> {
     return this.enqueue(async () => {
       this.assertCurrent(caller);
-      return action(this.#page);
+      const result = await action(this.#page);
+      this.assertCurrent(caller);
+      return result;
     });
   }
 

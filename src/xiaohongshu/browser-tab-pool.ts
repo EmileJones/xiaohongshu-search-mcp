@@ -1,17 +1,25 @@
+import { beforeDeadline } from "../browser/deadline.js";
 import type { BrowserTab } from "./browser-tab.js";
 import { remainingTime, XiaohongshuError } from "./error.js";
 
 interface Slot {
   tab: Promise<BrowserTab>;
+  opened?: BrowserTab;
   busy: boolean;
   idleTimer?: ReturnType<typeof setTimeout>;
+  retirement?: Promise<void>;
 }
 
 interface Request {
   key: string;
+  deadline: number;
   resolve(slot: Slot): void;
   reject(error: unknown): void;
   timer: ReturnType<typeof setTimeout>;
+}
+
+function leaseTimeout(): XiaohongshuError {
+  return new XiaohongshuError("timeout", "等待浏览器工作页超时。");
 }
 
 export class BrowserTabPool {
@@ -30,21 +38,23 @@ export class BrowserTabPool {
     if (this.closing) throw new XiaohongshuError("unknown_access_state", "网页会话已关闭，请重新调用。");
     const slot = await new Promise<Slot>((resolve, reject) => {
       const request: Request = {
-        key, resolve, reject,
+        key, deadline, resolve, reject,
         timer: setTimeout(() => {
           this.waiters.delete(request);
-          reject(new XiaohongshuError("timeout", "等待浏览器工作页超时。"));
-        }, wait),
+          reject(leaseTimeout());
+        }, Math.ceil(wait)),
       };
       this.waiters.add(request);
       this.dispatch();
     });
     try {
-      const tab = await slot.tab;
-      remainingTime(deadline);
-      return await work(tab);
+      return await beforeDeadline(deadline, async () => {
+        const tab = await slot.tab;
+        remainingTime(deadline);
+        return work(tab);
+      }, () => { void this.retire(key, slot); });
     } finally {
-      if (this.slots.get(key) === slot && !this.closing) {
+      if (this.slots.get(key) === slot && !this.closing && !slot.retirement) {
         slot.busy = false;
         this.slots.delete(key);
         this.slots.set(key, slot);
@@ -70,6 +80,12 @@ export class BrowserTabPool {
   private dispatch(): void {
     if (this.closing) return;
     for (const request of this.waiters) {
+      if (Date.now() >= request.deadline) {
+        this.waiters.delete(request);
+        clearTimeout(request.timer);
+        request.reject(leaseTimeout());
+        continue;
+      }
       let slot = this.slots.get(request.key);
       if (slot?.busy) continue;
       if (!slot) {
@@ -84,6 +100,7 @@ export class BrowserTabPool {
         this.slots.set(request.key, slot);
         void tab.then(
           opened => {
+            newSlot.opened = opened;
             if (opened.isClosed()) this.forget(request.key, newSlot);
             else opened.onClose(() => this.forget(request.key, newSlot));
           },
@@ -109,10 +126,14 @@ export class BrowserTabPool {
     this.dispatch();
   }
 
-  private async retire(key: string, slot: Slot): Promise<void> {
+  private retire(key: string, slot: Slot): Promise<void> {
+    if (slot.retirement) return slot.retirement;
     clearTimeout(slot.idleTimer);
     slot.busy = true;
-    await slot.tab.then(tab => tab.close()).catch(() => undefined);
-    this.forget(key, slot);
+    // Closing an opened tab invalidates its page handle synchronously.
+    // Keep the slot occupied until Playwright closes it, even after caller timeout.
+    const closing = slot.opened ? slot.opened.close() : slot.tab.then(tab => tab.close());
+    slot.retirement = closing.then(() => this.forget(key, slot), () => undefined);
+    return slot.retirement;
   }
 }
