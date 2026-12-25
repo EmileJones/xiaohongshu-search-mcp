@@ -33,7 +33,7 @@ export class BrowserTabPool {
     private readonly idleTtlMs: number,
   ) {}
 
-  async use<T>(key: string, deadline: number, work: (tab: BrowserTab) => Promise<T>): Promise<T> {
+  async usePage<T>(key: string, deadline: number, work: (tab: BrowserTab) => Promise<T>): Promise<T> {
     const wait = remainingTime(deadline);
     if (this.closing) throw new XiaohongshuError("unknown_access_state", "网页会话已关闭，请重新调用。");
     const slot = await new Promise<Slot>((resolve, reject) => {

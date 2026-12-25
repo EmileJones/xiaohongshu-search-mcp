@@ -10,7 +10,7 @@ test("MCP provider validates inputs and exposes the seven documented result shap
   const received = [];
   const image = { type: "image", mimeType: "image/png", data: "YWJj" };
   const noteId = "0123456789abcdef01234567";
-  const location = { keyword: "咖啡", noteId };
+  const location = { noteId };
   const rootCommentId = "root-1";
   const replyId = "reply-1";
   const note = { noteId, title: null, authorName: null, noteType: "image", sourceLink: "https://www.xiaohongshu.com/explore/" + noteId };
@@ -77,6 +77,7 @@ test("MCP provider validates inputs and exposes the seven documented result shap
 
   for (const [tool, args] of [
     ["get_note", { noteRef: "expired" }],
+    ["get_note", { ...location, keyword: "咖啡" }],
     ["get_note", { ...location, noteRef: "expired" }],
     ["list_comment_replies", { ...location, rootCommentRef: "expired" }],
     ["view_comment_image", { ...location, commentRef: "expired", imageIndex: 0 }],

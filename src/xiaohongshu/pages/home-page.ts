@@ -3,7 +3,7 @@ import { classifyAccess, xiaohongshuOrigin } from "../../browser/page.js";
 import { checkLogin } from "../../login/check.js";
 import type { BrowserTab } from "../browser-tab.js";
 import { remainingTime, XiaohongshuError, type ErrorCode } from "../error.js";
-import { searchState, startSearch } from "../operations/search.js";
+import { searchState, startSearch, type SearchHit } from "../operations/search.js";
 import type { NoteTarget } from "../types.js";
 import { NotePage } from "./note-page.js";
 import { SearchPage } from "./search-page.js";
@@ -57,6 +57,10 @@ export class HomePage {
     const search = searchState(keyword);
     return this.tab.transition(this, page => startSearch(page, search, deadline),
       initial => new SearchPage(this.tab, keyword, search, initial));
+  }
+
+  openNote(hit: SearchHit, deadline: number): Promise<NotePage> {
+    return NotePage.openFrom(this.tab, this, { ...hit, keyword: "" }, deadline, undefined, hit);
   }
 
   async openFirstNote(deadline: number): Promise<NotePage | undefined> {

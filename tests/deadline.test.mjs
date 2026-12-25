@@ -51,7 +51,7 @@ test("tab work times out before physical close, invalidates its page and retains
     return new BrowserTab(page);
   }, 1, 30_000);
   try {
-    const work = pool.use("same", Date.now() + limit, tab => {
+    const work = pool.usePage("same", Date.now() + limit, tab => {
       const page = tab.getCurrentPage();
       const result = tab.run(page, async () => {
         started.resolve({ tab, page });
@@ -68,13 +68,13 @@ test("tab work times out before physical close, invalidates its page and retains
     const queuedPageWork = assert.rejects(tab.run(page, async () => assert.fail("stale action ran")), { code: "stale_page" });
 
     for (const key of ["same", "different"]) {
-      await assert.rejects(pool.use(key, Date.now() + limit, async () => assert.fail("retiring slot was reused")), timeout);
+      await assert.rejects(pool.usePage(key, Date.now() + limit, async () => assert.fail("retiring slot was reused")), timeout);
       assert.equal(pages.length, 1);
     }
     activity.resolve("late result");
     await queuedPageWork;
     finishClose.resolve();
-    const next = await pool.use("same", Date.now() + 2_000, async tab => tab);
+    const next = await pool.usePage("same", Date.now() + 2_000, async tab => tab);
     assert.notEqual(next, tab);
     assert.equal(pages[0].isClosed(), true);
     assert.equal(pages.length, 2);
@@ -97,12 +97,12 @@ test("a tab created after its caller timed out is closed without running the old
     return new BrowserTab(new FakePage());
   }, 1, 30_000);
   try {
-    const use = (key, work) => pool.use(key, Date.now() + limit, work);
+    const use = (key, work) => pool.usePage(key, Date.now() + limit, work);
     await assert.rejects(use("first", async () => assert.fail("late-created page executed old work")), timeout);
     await assert.rejects(use("second", async () => assert.fail("creation lost capacity tracking")), timeout);
     assert.equal(attempts, 1);
     finishCreation.resolve();
-    await pool.use("first", Date.now() + 2_000, async () => assert.equal(created.isClosed(), true));
+    await pool.usePage("first", Date.now() + 2_000, async () => assert.equal(created.isClosed(), true));
     assert.equal(attempts, 2);
     assert.equal(created.closeCount, 1);
   } finally {

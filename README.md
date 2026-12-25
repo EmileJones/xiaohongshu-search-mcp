@@ -44,17 +44,17 @@ Linux 缺少 Chromium 系统库时，运行 `npx playwright install-deps chromiu
 | --- | --- | --- |
 | `xiaohongshu_check_login` | 无 | 账号会话 `status`、说明 `message` 和首页笔记探测 `homepageNote` |
 | `xiaohongshu_search_notes` | `keyword`、可选 `offset`、`limit` | 笔记摘要与 `noteId` |
-| `xiaohongshu_get_note` | `keyword`、`noteId` | 正文与相册索引 |
-| `xiaohongshu_view_note_image` | `keyword`、`noteId`、`imageIndex` | 单张相册图片 |
-| `xiaohongshu_list_comments` | `keyword`、`noteId`、可选 `offset`、`limit` | 主评论、`rootCommentId` 与配图索引 |
-| `xiaohongshu_list_comment_replies` | `keyword`、`noteId`、`rootCommentId`、可选 `offset`、`limit` | 该主评论的回复、`replyId` 与配图索引 |
-| `xiaohongshu_view_comment_image` | `keyword`、`noteId`、`rootCommentId`、`imageIndex`、可选 `replyId` | 省略 `replyId` 时取主评论配图，提供时取该楼内的回复配图 |
+| `xiaohongshu_get_note` | `noteId` | 正文与相册索引 |
+| `xiaohongshu_view_note_image` | `noteId`、`imageIndex` | 单张相册图片 |
+| `xiaohongshu_list_comments` | `noteId`、可选 `offset`、`limit` | 主评论、`rootCommentId` 与配图索引 |
+| `xiaohongshu_list_comment_replies` | `noteId`、`rootCommentId`、可选 `offset`、`limit` | 该主评论的回复、`replyId` 与配图索引 |
+| `xiaohongshu_view_comment_image` | `noteId`、`rootCommentId`、`imageIndex`、可选 `replyId` | 省略 `replyId` 时取主评论配图，提供时取该楼内的回复配图 |
 
-搜索后保留原始 `keyword` 和结果中的 `noteId`，用这两个参数打开笔记。标签页回收后，服务会按原关键词重新定位笔记，搜索结果变动时可能返回 `note_unavailable`。`sourceLink` 用于标注来源。
+搜索后使用结果中的 `noteId` 打开笔记。标签页回收后，服务用该会话保存的原始卡片链接打开笔记。若链接缺失、过期或无法打开，工具返回 `note_unavailable`，重新搜索可更新链接。`sourceLink` 用于标注来源。
 
 评论 ID 按所属笔记定位，回复 ID 还须属于指定的主评论。目标评论在对应范围内找不到时，工具返回 `comment_unavailable`。
 
-旧版客户端需改用业务 ID 参数。`noteRef` 改为 `keyword` 与 `noteId`，`rootCommentRef` 改为 `rootCommentId`，`commentRef` 改为 `rootCommentId` 和可选 `replyId`。
+旧版客户端需改用业务 ID 参数。`noteRef` 改为 `noteId`，`rootCommentRef` 改为 `rootCommentId`，`commentRef` 改为 `rootCommentId` 和可选 `replyId`。
 
 列表的 `page.hasMore` 为 `true` 时，可用当前 `offset` 加上返回条数继续读取。账号状态与首页笔记探测独立。`homepageNote` 为 `readable` 表示实测可读，`unavailable` 表示官网有明确限制或目标不可用，`skipped` 表示未确认账号登录，`unknown` 表示未找到可用卡片或观测不足。
 

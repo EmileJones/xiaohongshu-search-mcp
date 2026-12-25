@@ -70,13 +70,13 @@ export class XiaohongshuMcpClient implements McpProvider {
       }),
       defineTool({
         name: "xiaohongshu_search_notes",
-        description: "搜索小红书笔记并取得 noteId。后续用原 keyword 和 noteId 定位笔记。offset 从 0 开始，limit 默认 10。",
+        description: "搜索小红书笔记并取得后续工具使用的 noteId。offset 从 0 开始，limit 默认 10。",
         inputSchema: searchNotesInput, outputSchema: pageResultSchema(noteHit),
         execute: input => this.operations.searchNotes(input),
       }),
       defineTool({
         name: "xiaohongshu_get_note",
-        description: "使用原 keyword 和搜索返回的 noteId 读取笔记正文和零基相册图片序号。",
+        description: "使用搜索返回的 noteId 读取笔记正文和零基相册图片序号。",
         inputSchema: getNoteInput, outputSchema: noteDetail,
         execute: input => this.operations.getNote(input),
       }),

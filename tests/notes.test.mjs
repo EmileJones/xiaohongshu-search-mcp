@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { launchChromium } from "../dist/browser/chromium.js";
+import { BrowserXiaohongshuClient } from "../dist/xiaohongshu/browser-client.js";
 import { BrowserTab } from "../dist/xiaohongshu/browser-tab.js";
 import { NotePage } from "../dist/xiaohongshu/pages/note-page.js";
 import { downloadImage, imageCandidates } from "../dist/xiaohongshu/operations/image.js";
@@ -14,6 +15,8 @@ const last = "c".repeat(24);
 const photo = "https://" + host + "/fixture";
 const image = Buffer.from("RIFF0000WEBP00", "ascii");
 const keyword = "样本";
+const secondKeyword = "第二个关键词";
+const thirdKeyword = "第三个关键词";
 const searchPath = "/api/sns/web/v2/search/notes";
 const feedPath = "/api/sns/web/v1/feed";
 
@@ -93,7 +96,8 @@ test("official UI fixture confirms ordered search cards, captured-link restore, 
     if (url.pathname === "/explore") return route.fulfill({ contentType: "text/html", body: homeFixture() });
     if (url.pathname === searchPath) {
       const { keyword: query, page } = route.request().postDataJSON();
-      if (query !== keyword) return route.fulfill({ json: { code: 0, data: { items: [], has_more: false } } });
+      if (![keyword, secondKeyword, thirdKeyword].includes(query))
+        return route.fulfill({ json: { code: 0, data: { items: [], has_more: false } } });
       searchRequests++;
       const ids = page === 1 ? [id, id, other] : [other, last];
       const items = ids.map(id => ({ id, note_card: { type: "normal", display_title: "响应标题" } }));
@@ -163,6 +167,40 @@ test("official UI fixture confirms ordered search cards, captured-link restore, 
   assert.equal(recoveredNote.noteId, last);
   assert.equal(searchRequests, 4);
   assert.deepEqual(opened.at(-1), { noteId: last, direct: false });
+
+  let version = 1;
+  const client = new BrowserXiaohongshuClient({
+    refresh: async () => version,
+    createTab: async () => new BrowserTab(await context.newPage()),
+  }, { maxPages: 3, idleTtlMs: 300_000, taskTimeoutSeconds: 10 });
+  try {
+    const query = { keyword, offset: 0, limit: 1 };
+    const hit = (await client.searchNotes(query)).items[0];
+    assert.equal(hit.noteId, id);
+    assert.equal(new URL(hit.sourceLink).search, "");
+    const location = { noteId: hit.noteId };
+    const detail = await client.getNote(location);
+    assert.deepEqual(detail.images, [{ imageIndex: 0 }, { imageIndex: 1 }]);
+    assert.equal(opened.length, 4);
+    await client.searchNotes({ ...query, keyword: secondKeyword });
+    assert.deepEqual(await client.getNote(location), detail);
+    assert.equal(opened.length, 4);
+
+    const continued = await client.searchNotes({ ...query, offset: 1, limit: 2 });
+    assert.deepEqual(continued.items.map(item => item.noteId), [other, last]);
+    assert.equal(searchRequests, 7);
+    await client.searchNotes({ ...query, keyword: secondKeyword });
+    await client.searchNotes({ ...query, keyword: thirdKeyword });
+    assert.deepEqual(await client.getNote(location), detail);
+    assert.equal(searchRequests, 8);
+    assert.deepEqual(opened.slice(-2), [{ noteId: id, direct: true }, { noteId: id, direct: true }]);
+
+    version++;
+    await assert.rejects(client.getNote(location), { code: "note_unavailable" });
+    assert.equal(searchRequests, 8);
+  } finally {
+    await client.close();
+  }
 });
 
 test("a hidden search box can load the public results page and confirm an empty result", async t => {

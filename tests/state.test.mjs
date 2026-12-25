@@ -76,13 +76,13 @@ test("tab pool serializes concurrent use and replaces a tab after failed navigat
   }, 1, 30_000);
   let finish;
   const wait = new Promise(resolve => { finish = resolve; });
-  const failed = pool.use("a", deadline(), async tab => {
+  const failed = pool.usePage("a", deadline(), async tab => {
     await tab.transition(tab.getCurrentPage(), async () => {
       await wait;
       throw new Error("navigation failed");
     }, () => assert.fail("next page was created"));
   });
-  const next = pool.use("a", deadline(), async tab => {
+  const next = pool.usePage("a", deadline(), async tab => {
     assert.equal(created.length, 2);
     assert.notEqual(tab, created[0]);
     assert.equal(created[0].isClosed(), true);
@@ -90,7 +90,7 @@ test("tab pool serializes concurrent use and replaces a tab after failed navigat
   finish();
   await assert.rejects(failed, /navigation failed/);
   await next;
-  await pool.use("b", deadline(), async tab => {
+  await pool.usePage("b", deadline(), async tab => {
     assert.equal(created[1].isClosed(), true);
     assert.equal(tab, created[2]);
   });

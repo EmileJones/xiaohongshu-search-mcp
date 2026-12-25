@@ -14,7 +14,7 @@ export const searchNotesInput = z.strictObject({
   offset,
   limit: limit.optional().default(10),
 });
-export const getNoteInput = z.strictObject({ keyword, noteId });
+export const getNoteInput = z.strictObject({ noteId });
 export const viewNoteImageInput = getNoteInput.extend({ imageIndex });
 export const noteHit = z.strictObject({
   noteId,
