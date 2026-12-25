@@ -18,13 +18,18 @@ export function appendBatch<T extends { id: string }>(list: ListState<T>, batch:
   return list.entries.size - count;
 }
 
+export function slicePage<T>(items: readonly T[], query: PageQuery): PageResult<T> {
+  const endIndex = query.offset + query.limit;
+  return { items: items.slice(query.offset, endIndex), page: { hasMore: items.length > endIndex } };
+}
+
 export async function readList<T extends { id: string }>(
   list: ListState<T>,
   query: PageQuery,
   initial: (() => Promise<Batch<T>>) | undefined,
   advance: () => Promise<Batch<T>>,
   deadline: number,
-): Promise<PageResult<T>> {
+): Promise<PageResult<T> & { completed?: T[] }> {
   const endIndex = query.offset + query.limit;
   try {
     if (initial) appendBatch(list, await initial());
@@ -36,9 +41,8 @@ export async function readList<T extends { id: string }>(
     }
   } catch (error) {
     if (!list.entries.size || !(error instanceof XiaohongshuError) || !partialCodes.has(error.code)) throw error;
+    return slicePage([...list.entries.values()], query);
   }
-  return {
-    items: [...list.entries.values()].slice(query.offset, endIndex),
-    page: { hasMore: list.entries.size > endIndex },
-  };
+  const entries = [...list.entries.values()];
+  return { ...slicePage(entries, query), ...(list.end ? { completed: entries } : {}) };
 }

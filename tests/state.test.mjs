@@ -16,9 +16,10 @@ test("pagination counts a real extra distinct entry and reuses it on the next ca
   const first = await readList(list, { offset: 0, limit: 2 },
     async () => ({ items: [item("a"), item("b")], end: false }),
     async () => { rounds++; return { items: [item("a"), item("c")], end: true }; }, deadline());
-  assert.deepEqual(first, { items: [item("a"), item("b")], page: { hasMore: true } });
+  const completed = [item("a"), item("b"), item("c")];
+  assert.deepEqual(first, { items: [item("a"), item("b")], page: { hasMore: true }, completed });
   const next = await readList(list, { offset: 2, limit: 2 }, undefined, async () => assert.fail(), deadline());
-  assert.deepEqual(next, { items: [item("c")], page: { hasMore: false } });
+  assert.deepEqual(next, { items: [item("c")], page: { hasMore: false }, completed });
   assert.equal(rounds, 1);
 });
 

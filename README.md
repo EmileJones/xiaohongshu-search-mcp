@@ -58,6 +58,8 @@ Linux 缺少 Chromium 系统库时，运行 `npx playwright install-deps chromiu
 
 列表的 `page.hasMore` 为 `true` 时，可用当前 `offset` 加上返回条数继续读取。账号状态与首页笔记探测独立。`homepageNote` 为 `readable` 表示实测可读，`unavailable` 表示官网有明确限制或目标不可用，`skipped` 表示未确认账号登录，`unknown` 表示未找到可用卡片或观测不足。
 
+网页确认末尾后，服务可在同一登录会话内复用完整的搜索结果、主评论和回复列表。列表快照最多保留 5 分钟，同一会话内最多缓存 256 份，也可在浏览器标签页回收后继续分页。
+
 ## 开发检查
 
 ```sh

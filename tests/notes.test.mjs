@@ -169,9 +169,10 @@ test("official UI fixture confirms ordered search cards, captured-link restore, 
   assert.deepEqual(opened.at(-1), { noteId: last, direct: false });
 
   let version = 1;
+  let created = 0;
   const client = new BrowserXiaohongshuClient({
     refresh: async () => version,
-    createTab: async () => new BrowserTab(await context.newPage()),
+    createTab: async () => { created++; return new BrowserTab(await context.newPage()); },
   }, { maxPages: 3, idleTtlMs: 300_000, taskTimeoutSeconds: 10 });
   try {
     const query = { keyword, offset: 0, limit: 1 };
@@ -194,6 +195,12 @@ test("official UI fixture confirms ordered search cards, captured-link restore, 
     assert.deepEqual(await client.getNote(location), detail);
     assert.equal(searchRequests, 8);
     assert.deepEqual(opened.slice(-2), [{ noteId: id, direct: true }, { noteId: id, direct: true }]);
+
+    const beforeCache = created;
+    assert.deepEqual(await client.searchNotes({ ...query, offset: 1 }), {
+      items: [continued.items[0]], page: { hasMore: true },
+    });
+    assert.equal(created, beforeCache);
 
     version++;
     await assert.rejects(client.getNote(location), { code: "note_unavailable" });
@@ -227,7 +234,7 @@ test("a hidden search box can load the public results page and confirm an empty 
   const tab = new BrowserTab(page);
   const search = await tab.getCurrentPage().search(keyword, Date.now() + 10_000);
   assert.deepEqual(await search.listNotes({ offset: 0, limit: 10 }, Date.now() + 10_000),
-    { items: [], page: { hasMore: false } });
+    { items: [], page: { hasMore: false }, completed: [] });
 });
 
 function noteFixture() {

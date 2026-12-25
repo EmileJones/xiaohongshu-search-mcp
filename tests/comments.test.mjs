@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { launchChromium } from "../dist/browser/chromium.js";
+import { BrowserXiaohongshuClient } from "../dist/xiaohongshu/browser-client.js";
 import { BrowserTab } from "../dist/xiaohongshu/browser-tab.js";
 import { NotePage } from "../dist/xiaohongshu/pages/note-page.js";
 
@@ -44,7 +45,7 @@ async function fixture(t, html, respond) {
     return result ? route.fulfill(result) : route.abort();
   });
   const notePage = await NotePage.openFrom(tab, tab.getCurrentPage(), note, deadline());
-  return { page, notePage, requests };
+  return { page, tab, notePage, requests };
 }
 
 test("note page keeps DOM order, scopes replies, and reads only response attachments", async t => {
@@ -87,7 +88,7 @@ test("note page keeps DOM order, scopes replies, and reads only response attachm
       });
     });
   </script>`;
-  const { page, notePage, requests } = await fixture(t, html, url => {
+  const { page, tab, notePage, requests } = await fixture(t, html, url => {
     if (url.pathname === rootPath) {
       return { json: url.searchParams.has("cursor") ? payload([row("root-c", { content: "" })], false) :
         payload([
@@ -144,8 +145,29 @@ test("note page keeps DOM order, scopes replies, and reads only response attachm
   assert.equal(last.page.hasMore, false);
   assert.equal(requests.filter(url => url.pathname === rootPath).length, 2);
   assert.equal(page.listenerCount("response"), 1);
-  await page.close();
-  assert.equal(page.listenerCount("response"), 0);
+  let borrows = 0;
+  const client = new BrowserXiaohongshuClient({
+    refresh: async () => 1,
+    createTab: async () => { assert.equal(++borrows, 1); return tab; },
+  }, { maxPages: 1, idleTtlMs: 300_000, taskTimeoutSeconds: 10 });
+  try {
+    const query = { noteId, offset: 0, limit: 1 };
+    const rootQuery = { ...query, rootCommentId: "root-a" };
+    await client.listComments(query);
+    await client.listCommentReplies(rootQuery);
+    await page.close();
+    assert.equal(page.listenerCount("response"), 0);
+    const cachedRoots = await client.listComments({ ...query, offset: 1 });
+    assert.deepEqual(cachedRoots.items.map(item => item.rootCommentId), ["root-b"]);
+    assert.deepEqual(cachedRoots.page, { hasMore: true });
+    const cachedReplies = await client.listCommentReplies({ ...rootQuery, offset: 1 });
+    assert.deepEqual(cachedReplies.items.map(item => [item.replyId, item.pictures]),
+      [["reply", [{ imageIndex: 0 }]]]);
+    assert.deepEqual(cachedReplies.page, { hasMore: false });
+    assert.equal(borrows, 1);
+  } finally {
+    await client.close();
+  }
 });
 
 test("note page recognizes a scoped empty list without a rendered container", async t => {
@@ -155,7 +177,7 @@ test("note page recognizes a scoped empty list without a rendered container", as
     json: url.searchParams.get("note_id") === noteId ? payload([], false) : payload([row("wrong")], true),
   }));
   assert.deepEqual(await notePage.listComments({ offset: 0, limit: 20 }, deadline()),
-    { items: [], page: { hasMore: false } });
+    { items: [], page: { hasMore: false }, completed: [] });
 });
 
 test("note page maps an explicit matched response block before returning any results", async t => {

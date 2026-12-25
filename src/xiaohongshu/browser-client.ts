@@ -3,7 +3,7 @@ import type { BrowserSession } from "../browser/session.js";
 import type { AppConfig } from "../config/types.js";
 import type { BrowserTab } from "./browser-tab.js";
 import { BrowserTabPool } from "./browser-tab-pool.js";
-import type { ListCommentsInput, ListRepliesInput, ViewCommentImageInput } from "./entity/comment.js";
+import type { ListCommentsInput, ListRepliesInput, Reply, RootComment, ViewCommentImageInput } from "./entity/comment.js";
 import type { LoginCheckResult } from "./entity/login.js";
 import type { NoteLocation, SearchNotesInput, ViewNoteImageInput } from "./entity/note.js";
 import { remainingTime, XiaohongshuError } from "./error.js";
@@ -12,15 +12,23 @@ import { detailId } from "./operations/detail.js";
 import { downloadImage } from "./operations/image.js";
 import type { SearchHit } from "./operations/search.js";
 import { HomePage } from "./pages/home-page.js";
-import { NotePage } from "./pages/note-page.js";
+import { NotePage, type ReplyRow, type RootRow } from "./pages/note-page.js";
 import { SearchPage } from "./pages/search-page.js";
+import { slicePage } from "./utils/pagination.js";
 
 type SearchKey = { type: "search"; keyword: string };
 type NoteKey = { type: "note"; noteId: string };
 type CapturedNote = { hit: SearchHit; seenAt: number };
+type CompletedList =
+  | { type: "search"; items: SearchHit[] }
+  | { type: "comments"; items: RootComment[] }
+  | { type: "replies"; items: Reply[] };
+type CompletedLists = Map<string, { list: CompletedList; savedAt: number }>;
 
 const noteLinkTtlMs = 30 * 60_000;
 const maxNoteLinks = 4096;
+const completedListTtlMs = 5 * 60_000;
+const maxCompletedLists = 256;
 
 function missingNote(): XiaohongshuError {
   return new XiaohongshuError("note_unavailable", "找不到可用的笔记卡片链接，请重新搜索该笔记。");
@@ -30,8 +38,25 @@ function imagePositions(images: Map<number, string[]>): { imageIndex: number }[]
   return [...images.keys()].sort((left, right) => left - right).map(imageIndex => ({ imageIndex }));
 }
 
+function noteHit({ id, title, authorName, noteType, sourceLink }: SearchHit) {
+  return { noteId: id, title, authorName, noteType, sourceLink };
+}
+
+function rootComment({ id, pictures, ...row }: RootRow): RootComment {
+  return { ...row, rootCommentId: id, pictures: imagePositions(pictures) };
+}
+
+function reply({ id, pictures, ...row }: ReplyRow): Reply {
+  return { ...row, replyId: id, pictures: imagePositions(pictures) };
+}
+
 export class BrowserXiaohongshuClient implements XiaohongshuOperations {
-  private session?: { version: number; tabs: BrowserTabPool; notes: Map<string, CapturedNote> };
+  private session?: {
+    version: number;
+    tabs: BrowserTabPool;
+    notes: Map<string, CapturedNote>;
+    completed: CompletedLists;
+  };
   private closed = false;
   private readonly retired = new Set<Promise<void>>();
 
@@ -63,15 +88,20 @@ export class BrowserXiaohongshuClient implements XiaohongshuOperations {
 
   async searchNotes(input: SearchNotesInput) {
     const deadline = await this.begin();
-    const { notes } = this.activeSession();
+    const { notes, completed } = this.activeSession();
+    const key = `search:${input.keyword}`;
+    const cached = this.getCompleted(completed, key);
+    if (cached?.list.type === "search") {
+      const result = slicePage(cached.list.items, input);
+      this.rememberNotes(notes, result.items, cached.savedAt);
+      return { items: result.items.map(noteHit), page: result.page };
+    }
     const result = await this.usePage({ type: "search", keyword: input.keyword }, deadline,
       search => search.listNotes(input, deadline));
-    this.rememberNotes(notes, result.items, Date.now());
-    return {
-      items: result.items.map(({ id, title, authorName, noteType, sourceLink }) =>
-        ({ noteId: id, title, authorName, noteType, sourceLink })),
-      page: result.page,
-    };
+    const seenAt = Date.now();
+    this.rememberNotes(notes, result.items, seenAt);
+    if (result.completed) this.saveCompleted(completed, key, { type: "search", items: result.completed }, seenAt);
+    return { items: result.items.map(noteHit), page: result.page };
   }
 
   getNote(input: NoteLocation) {
@@ -100,26 +130,32 @@ export class BrowserXiaohongshuClient implements XiaohongshuOperations {
     return this.viewImage(candidates, deadline);
   }
 
-  listComments(input: ListCommentsInput) {
-    return this.withNote(input, async (note, deadline) => {
-      const result = await note.listComments(input, deadline);
-      return {
-        items: result.items.map(({ id, pictures, ...row }) =>
-          ({ ...row, rootCommentId: id, pictures: imagePositions(pictures) })),
-        page: result.page,
-      };
-    });
+  async listComments(input: ListCommentsInput) {
+    const deadline = await this.begin();
+    const { completed } = this.activeSession();
+    const key = `comments:${input.noteId}`;
+    const cached = this.getCompleted(completed, key);
+    if (cached?.list.type === "comments") return slicePage(cached.list.items, input);
+    const result = await this.usePage({ type: "note", noteId: input.noteId }, deadline,
+      note => note.listComments(input, deadline));
+    if (result.completed) {
+      this.saveCompleted(completed, key, { type: "comments", items: result.completed.map(rootComment) });
+    }
+    return { items: result.items.map(rootComment), page: result.page };
   }
 
-  listCommentReplies(input: ListRepliesInput) {
-    return this.withNote(input, async (note, deadline) => {
-      const result = await note.listReplies(input.rootCommentId, input, deadline);
-      return {
-        items: result.items.map(({ id, pictures, ...row }) =>
-          ({ ...row, replyId: id, pictures: imagePositions(pictures) })),
-        page: result.page,
-      };
-    });
+  async listCommentReplies(input: ListRepliesInput) {
+    const deadline = await this.begin();
+    const { completed } = this.activeSession();
+    const key = `replies:${input.noteId}:${input.rootCommentId}`;
+    const cached = this.getCompleted(completed, key);
+    if (cached?.list.type === "replies") return slicePage(cached.list.items, input);
+    const result = await this.usePage({ type: "note", noteId: input.noteId }, deadline,
+      note => note.listReplies(input.rootCommentId, input, deadline));
+    if (result.completed) {
+      this.saveCompleted(completed, key, { type: "replies", items: result.completed.map(reply) });
+    }
+    return { items: result.items.map(reply), page: result.page };
   }
 
   async viewCommentImage(input: ViewCommentImageInput) {
@@ -142,6 +178,7 @@ export class BrowserXiaohongshuClient implements XiaohongshuOperations {
         version,
         tabs: new BrowserTabPool(() => this.browser.createTab(version), this.config.maxPages, this.config.idleTtlMs),
         notes: new Map(),
+        completed: new Map(),
       };
     }
     return deadline;
@@ -212,6 +249,24 @@ export class BrowserXiaohongshuClient implements XiaohongshuOperations {
         const oldest = notes.keys().next();
         if (!oldest.done) notes.delete(oldest.value);
       }
+    }
+  }
+
+  private getCompleted(lists: CompletedLists, key: string) {
+    const hit = lists.get(key);
+    if (!hit) return;
+    lists.delete(key);
+    if (Date.now() - hit.savedAt >= completedListTtlMs) return;
+    lists.set(key, hit);
+    return hit;
+  }
+
+  private saveCompleted(lists: CompletedLists, key: string, list: CompletedList, savedAt = Date.now()): void {
+    lists.delete(key);
+    lists.set(key, { list, savedAt });
+    if (lists.size > maxCompletedLists) {
+      const oldest = lists.keys().next();
+      if (!oldest.done) lists.delete(oldest.value);
     }
   }
 
