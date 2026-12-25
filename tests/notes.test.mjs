@@ -1,0 +1,249 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { launchChromium } from "../dist/browser/chromium.js";
+import { BrowserTab } from "../dist/xiaohongshu/browser-tab.js";
+import { NotePage } from "../dist/xiaohongshu/pages/note-page.js";
+import { downloadImage, imageCandidates } from "../dist/xiaohongshu/operations/image.js";
+
+const origin = "https://www.xiaohongshu.com";
+const host = "sns-webpic-qc.xhscdn.com";
+const id = "a".repeat(24);
+const other = "b".repeat(24);
+const last = "c".repeat(24);
+const photo = "https://" + host + "/fixture";
+const image = Buffer.from("RIFF0000WEBP00", "ascii");
+const keyword = "样本";
+const searchPath = "/api/sns/web/v2/search/notes";
+const feedPath = "/api/sns/web/v1/feed";
+
+function webp() {
+  return new Response(image, { headers: { "Content-Type": "image/webp" } });
+}
+
+test("image transport selects one candidate and validates HTTPS redirects", async () => {
+  const requested = [];
+  const result = await downloadImage(
+    imageCandidates({ url_default: "https://untrusted.example/a", url: "http://" + host + "/fixture" }),
+    async (url, options) => {
+      requested.push(url.href);
+      assert.equal(options.credentials, "omit");
+      assert.equal(options.redirect, "manual");
+      assert.equal(options.headers, undefined);
+      return requested.length === 1 ? Response.redirect(photo + "-final") : webp();
+    },
+  );
+  assert.deepEqual(requested, [photo, photo + "-final"]);
+  assert.deepEqual(result, { type: "image", mimeType: "image/webp", data: image.toString("base64") });
+  await downloadImage(["https://sns-webpic-backup.xhscdn.com/fixture"], async url => {
+    assert.equal(url.hostname, "sns-webpic-backup.xhscdn.com");
+    return webp();
+  });
+
+  for (const location of ["https://" + host + "@untrusted.example/a", "http://" + host + "/a", "https://" + host + ":8443/a"]) {
+    let calls = 0;
+    await assert.rejects(downloadImage([photo], async () => {
+      calls++;
+      return Response.redirect(location);
+    }), { code: "image_source_rejected" });
+    assert.equal(calls, 1);
+  }
+
+  let redirects = 0;
+  await assert.rejects(downloadImage([photo], async () => {
+    redirects++;
+    return Response.redirect(photo);
+  }), { code: "image_source_rejected" });
+  assert.equal(redirects, 3);
+});
+
+test("image transport checks signature, streaming size and deadline", async () => {
+  await assert.rejects(downloadImage([photo], async () => new Response("not image data", {
+    headers: { "content-type": "image/png" },
+  })), { code: "unsupported_image_type" });
+
+  let canceled = false;
+  const large = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(5 * 1024 * 1024));
+      controller.enqueue(new Uint8Array(1));
+    },
+    cancel() { canceled = true; },
+  });
+  await assert.rejects(downloadImage([photo], async () => new Response(large, {
+    headers: { "content-type": "image/webp" },
+  })), { code: "image_too_large" });
+  assert.equal(canceled, true);
+
+  await assert.rejects(downloadImage([photo], async (_url, options) => {
+    await delay(200, undefined, { signal: options.signal });
+    return webp();
+  }, 20), { code: "timeout" });
+});
+
+test("official UI fixture confirms ordered search cards, captured-link restore, and zero-based album", async t => {
+  const browser = await launchChromium(false);
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  const opened = [];
+  let searchRequests = 0;
+  await context.route("**/*", async route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname === "/explore") return route.fulfill({ contentType: "text/html", body: homeFixture() });
+    if (url.pathname === searchPath) {
+      const { keyword: query, page } = route.request().postDataJSON();
+      if (query !== keyword) return route.fulfill({ json: { code: 0, data: { items: [], has_more: false } } });
+      searchRequests++;
+      const ids = page === 1 ? [id, id, other] : [other, last];
+      const items = ids.map(id => ({ id, note_card: { type: "normal", display_title: "响应标题" } }));
+      return route.fulfill({ json: { code: 0, data: { has_more: page === 1, items } } });
+    }
+    if (url.pathname === feedPath) {
+      const { source_note_id: noteId, direct } = route.request().postDataJSON();
+      opened.push({ noteId, direct });
+      return route.fulfill({ json: { code: 0, data: { items: [{
+        note_card: {
+          note_id: noteId, type: "normal", title: "详情标题",
+          ...(direct ? {} : { desc: "" }),
+          image_list: [{ url_default: photo + "-0" }, { url_default: photo + "-1" }],
+        },
+      }] } } });
+    }
+    if (url.pathname === "/search_result/" + id && url.searchParams.get("xsec_token") === "fixture")
+      return route.fulfill({ contentType: "text/html", body: directFixture() });
+    return route.abort();
+  });
+
+  const page = await context.newPage();
+  const tab = new BrowserTab(page);
+  const home = tab.getCurrentPage();
+  const deadline = () => Date.now() + 10_000;
+  const search = await home.search(keyword, deadline());
+  const first = await search.listNotes({ offset: 0, limit: 1 }, deadline());
+  assert.deepEqual(first.items.map(item => item.id), [id]);
+  assert.equal(first.items[0].title, "网页标题");
+  assert.equal(first.items[0].noteType, "image");
+  assert.equal(first.items[0].sourceLink, origin + "/search_result/" + id);
+  assert.equal(first.page.hasMore, true);
+
+  const note = await search.openNote(id, deadline());
+  assert.equal(tab.getCurrentPage(), note);
+  await assert.rejects(search.listNotes({ offset: 0, limit: 1 }, deadline()), { code: "stale_page" });
+  const detail = await note.readDetail(deadline());
+  assert.equal(detail.title, "详情标题");
+  assert.equal(detail.text, "");
+  assert.deepEqual([...detail.images.keys()], [0, 1]);
+  assert.equal(detail.images.get(1)[0], photo + "-1");
+  assert.equal(new URL(page.url()).pathname, "/explore/" + id);
+
+  const resumedSearch = await note.backToSearch(deadline());
+  assert.notEqual(resumedSearch, search);
+  assert.equal(tab.getCurrentPage(), resumedSearch);
+  assert.equal(new URL(page.url()).pathname, "/search_result");
+  assert.equal(page.listenerCount("response"), 0);
+  await assert.rejects(note.readDetail(deadline()), { code: "stale_page" });
+  const next = await resumedSearch.listNotes({ offset: 1, limit: 2 }, deadline());
+  assert.deepEqual(next.items.map(item => item.id), [other, last]);
+  assert.equal(next.page.hasMore, false);
+  assert.equal(searchRequests, 2);
+
+  const otherTab = new BrowserTab(await context.newPage());
+  const resumed = await NotePage.openFrom(otherTab, otherTab.getCurrentPage(),
+    { ...first.items[0], keyword }, deadline());
+  const direct = await resumed.readDetail(deadline());
+  assert.equal(direct.text, null);
+  assert.deepEqual([...direct.images.keys()], [0, 1]);
+  assert.deepEqual(opened, [{ noteId: id, direct: false }, { noteId: id, direct: true }]);
+
+  await tab.close();
+  const afterEviction = new BrowserTab(await context.newPage());
+  const rebuiltSearch = await afterEviction.getCurrentPage().search(keyword, deadline());
+  const recoveredNote = await rebuiltSearch.openNote(last, deadline());
+  assert.equal(recoveredNote.noteId, last);
+  assert.equal(searchRequests, 4);
+  assert.deepEqual(opened.at(-1), { noteId: last, direct: false });
+});
+
+test("a hidden search box can load the public results page and confirm an empty result", async t => {
+  const browser = await launchChromium(false);
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.route(origin + "/**", async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/explore") {
+      return route.fulfill({ contentType: "text/html", body: '<input id="search-input" hidden>' });
+    }
+    if (url.pathname === "/search_result" && url.searchParams.get("keyword") === keyword) {
+      return route.fulfill({ contentType: "text/html; charset=utf-8", body: `<script>
+        fetch(${JSON.stringify(searchPath)}, {
+          method: "POST", body: JSON.stringify({ keyword: ${JSON.stringify(keyword)}, page: 1 })
+        });
+      </script>` });
+    }
+    if (url.pathname === searchPath) {
+      return route.fulfill({ json: { code: 0, data: { items: [], has_more: false } } });
+    }
+    return route.abort();
+  });
+  const tab = new BrowserTab(page);
+  const search = await tab.getCurrentPage().search(keyword, Date.now() + 10_000);
+  assert.deepEqual(await search.listNotes({ offset: 0, limit: 10 }, Date.now() + 10_000),
+    { items: [], page: { hasMore: false } });
+});
+
+function noteFixture() {
+  return `async function note(id, direct) {
+    if (!direct) history.pushState({}, "", "/explore/" + id);
+    await fetch(${JSON.stringify(feedPath)}, { method: "POST", body: JSON.stringify({ source_note_id: id, direct }) });
+    const article = document.createElement("section");
+    article.id = "noteContainer";
+    article.innerHTML = '<h1 id="detail-title">详情标题</h1><div class="note-content"></div>' +
+      [1, 0, 1, 0].map(index => '<div class="swiper-slide" data-swiper-slide-index="' + index +
+        '"><img src="${photo}-' + index + '"></div>').join('');
+    document.body.append(article);
+  }`;
+}
+
+function homeFixture() {
+  return `<!doctype html><meta charset="utf-8"><input id="search-input">
+  <main class="feeds-container" style="min-height:1800px"></main>
+  <script>
+  ${noteFixture()}
+  const input = document.querySelector("#search-input");
+  const result = document.querySelector("main");
+  window.addEventListener("popstate", () => document.querySelector("#noteContainer")?.remove());
+  async function batch(keyword, page) {
+    const response = await fetch(${JSON.stringify(searchPath)}, {
+      method: "POST", body: JSON.stringify({ keyword, page }),
+    });
+    const { data } = await response.json();
+    for (const item of data.items) {
+      const card = document.createElement("section");
+      card.className = "note-item";
+      card.style.minHeight = "100px";
+      card.innerHTML = '<a href="/search_result/' + item.id + '?xsec_token=fixture">笔记</a><div class="title">网页标题</div>';
+      card.querySelector("a").onclick = event => { event.preventDefault(); void note(item.id, false); };
+      result.append(card);
+    }
+  }
+  input.addEventListener("keydown", async event => {
+    if (event.key !== "Enter") return;
+    const search = new URL("/search_result", location.origin);
+    search.searchParams.set("keyword", input.value);
+    history.pushState({}, "", search);
+    await batch(input.value, 1);
+    window.addEventListener("scroll", async () => {
+      await batch("unrelated", 2);
+      await batch(input.value, 2);
+    }, { once: true });
+  });
+  </script>`;
+}
+
+function directFixture() {
+  return `<!doctype html><meta charset="utf-8"><script>
+    ${noteFixture()}
+    void note(${JSON.stringify(id)}, true);
+  </script>`;
+}

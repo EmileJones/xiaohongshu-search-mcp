@@ -1,0 +1,7 @@
+node_modules/
+.chromium-libs/
+dist/
+.xiaohongshu-profile/
+experiments/.local/
+config.json
+.happier/uploads/

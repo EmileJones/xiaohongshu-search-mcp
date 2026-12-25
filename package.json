@@ -1,0 +1,41 @@
+{
+  "name": "xiaohongshu-search",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "preexperiment:login": "playwright install --no-shell chromium",
+    "experiment:login": "node experiments/login.mjs",
+    "preexperiment:verify": "playwright install --no-shell chromium",
+    "experiment:verify": "node experiments/login.mjs --verify",
+    "pretest": "playwright install --no-shell chromium",
+    "test": "npm run build && node --test tests/*.test.mjs experiments/*.test.mjs",
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/index.js",
+    "login": "npm run --silent build && node dist/login/index.js --ui",
+    "login:check": "npm run --silent build && node dist/login/check.js",
+    "login:qrcode": "npm run --silent build && node dist/login/index.js --qrcode",
+    "login:qrcode:image": "npm run --silent build && node dist/login/index.js --qrcode-image",
+    "browser:install": "playwright install --no-shell chromium"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "jsqr": "^1.4.0",
+    "playwright": "1.66.0",
+    "playwright-extra": "^4.3.6",
+    "pngjs": "^7.0.0",
+    "puppeteer-extra-plugin-stealth": "^2.11.2",
+    "qrcode": "^1.5.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.0",
+    "@types/pngjs": "6.0.5",
+    "@types/qrcode": "1.5.6",
+    "typescript": "5.9.3"
+  }
+}

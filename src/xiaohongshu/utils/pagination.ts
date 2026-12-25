@@ -1,0 +1,44 @@
+import type { PageQuery, PageResult } from "../entity/pagination.js";
+import { remainingTime, XiaohongshuError } from "../error.js";
+import type { Batch } from "../types.js";
+
+const partialCodes = new Set([
+  "timeout", "unknown_access_state", "login_required", "verification_required", "access_restricted", "rate_limited",
+]);
+
+export interface ListState<T> {
+  entries: Map<string, T>;
+  end: boolean;
+}
+
+export function appendBatch<T extends { id: string }>(list: ListState<T>, batch: Batch<T>): number {
+  const count = list.entries.size;
+  for (const item of batch.items) list.entries.set(item.id, item);
+  list.end ||= batch.end;
+  return list.entries.size - count;
+}
+
+export async function readList<T extends { id: string }>(
+  list: ListState<T>,
+  query: PageQuery,
+  initial: (() => Promise<Batch<T>>) | undefined,
+  advance: () => Promise<Batch<T>>,
+  deadline: number,
+): Promise<PageResult<T>> {
+  const endIndex = query.offset + query.limit;
+  try {
+    if (initial) appendBatch(list, await initial());
+    let noProgress = 0;
+    for (let step = 0; !list.end && list.entries.size <= endIndex && step < 10; step++) {
+      remainingTime(deadline);
+      noProgress = appendBatch(list, await advance()) === 0 ? noProgress + 1 : 0;
+      if (noProgress >= 2) break;
+    }
+  } catch (error) {
+    if (!list.entries.size || !(error instanceof XiaohongshuError) || !partialCodes.has(error.code)) throw error;
+  }
+  return {
+    items: [...list.entries.values()].slice(query.offset, endIndex),
+    page: { hasMore: list.entries.size > endIndex },
+  };
+}
