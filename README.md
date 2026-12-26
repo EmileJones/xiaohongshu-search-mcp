@@ -2,6 +2,8 @@
 
 这是一个把小红书接入 MCP 客户端的只读服务。你可以让助手按关键词查找笔记，打开选中的笔记阅读正文，继续查看评论和楼中楼，或者按序号打开一张相册图片或评论配图。
 
+> **登录验证码**：小红书有时会在扫码后要求输入验证码。终端二维码和二维码图片登录目前没有适配这一步。遇到验证码时，请改用 [noVNC 图形界面登录](#novnc-login)，在网页上手动完成验证。后续有需要时再适配扫码模式的验证码输入。
+
 [快速开始](#快速开始) · [Docker](#docker) · [工具列表](#工具列表) · [可选配置](#可选配置)
 
 ## 快速开始
@@ -96,6 +98,8 @@ docker cp "xiaohongshu-qr-login:<QR_CODE_PATH 的值>" ./xiaohongshu-login.png
 ```
 
 </details>
+
+<a id="novnc-login"></a>
 
 <details>
 <summary>方式 C · 通过 noVNC 登录</summary>
