@@ -1,16 +1,16 @@
 import { z } from "zod";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import type { McpProvider } from "../mcp/provider.js";
-import { defineTool as registerTextTool, type McpTool, type ToolDefinition } from "../mcp/tool.js";
+import { defineTool as registerTextTool } from "./tool.js";
+import type { McpProvider, McpTool, ToolDefinition } from "../tool.js";
 import {
   listCommentsInput, listRepliesInput, reply, rootComment, viewCommentImageInput,
-} from "./entity/comment.js";
-import { loginCheckResult } from "./entity/login.js";
-import { getNoteInput, noteDetail, noteHit, searchNotesInput, viewNoteImageInput } from "./entity/note.js";
-import { pageResultSchema } from "./entity/pagination.js";
-import { mapError } from "./error.js";
-import type { XiaohongshuOperations } from "./operations.js";
-import type { ImageBlock } from "./types.js";
+} from "../../xiaohongshu/entity/comment.js";
+import { loginCheckResult } from "../../xiaohongshu/entity/login.js";
+import { getNoteInput, noteDetail, noteHit, searchNotesInput, viewNoteImageInput } from "../../xiaohongshu/entity/note.js";
+import { pageResultSchema } from "../../xiaohongshu/entity/pagination.js";
+import { mapError } from "../../xiaohongshu/error.js";
+import type { XiaohongshuOperations } from "../../xiaohongshu/client.js";
+import type { ImageBlock } from "../../xiaohongshu/types.js";
 
 async function observeTool<Result>(name: string, execute: () => Promise<Result>): Promise<Result> {
   const started = performance.now();

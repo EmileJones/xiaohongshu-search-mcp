@@ -1,13 +1,13 @@
 import { beforeDeadline } from "../browser/deadline.js";
 import type { BrowserSession } from "../browser/session.js";
-import type { AppConfig } from "../config/types.js";
+import type { AppConfig } from "../config.js";
 import type { BrowserTab } from "./browser-tab.js";
 import { BrowserTabPool } from "./browser-tab-pool.js";
 import type { ListCommentsInput, ListRepliesInput, Reply, RootComment, ViewCommentImageInput } from "./entity/comment.js";
 import type { LoginCheckResult } from "./entity/login.js";
 import type { NoteLocation, SearchNotesInput, ViewNoteImageInput } from "./entity/note.js";
 import { remainingTime, XiaohongshuError } from "./error.js";
-import type { XiaohongshuOperations } from "./operations.js";
+import type { XiaohongshuOperations } from "./client.js";
 import { detailId } from "./operations/detail.js";
 import { downloadImage } from "./operations/image.js";
 import type { SearchHit } from "./operations/search.js";

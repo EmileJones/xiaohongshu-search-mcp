@@ -4,10 +4,10 @@ import { contextOptions, launchChromium } from "../browser/chromium.js";
 import { classifyAccess, loginDialogSelector, openExplore } from "../browser/page.js";
 import { BrowserSession } from "../browser/session.js";
 import { saveVerifiedState, type StorageState } from "../browser/storage-state.js";
-import type { AppConfig } from "../config/types.js";
+import type { AppConfig } from "../config.js";
 import { XiaohongshuError } from "../xiaohongshu/error.js";
 import { observeAccount } from "./account.js";
-import { checkLogin } from "./check.js";
+import { checkLogin } from "./login-status.js";
 import { watchQrCode } from "./qrcode.js";
 
 export type LoginMode = "ui" | "qrcode" | "qrcode-image";

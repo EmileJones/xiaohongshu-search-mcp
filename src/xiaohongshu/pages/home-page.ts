@@ -1,6 +1,6 @@
 import { errors, type Page } from "playwright";
 import { classifyAccess, xiaohongshuOrigin } from "../../browser/page.js";
-import { checkLogin } from "../../login/check.js";
+import { checkLogin } from "../../login/login-status.js";
 import type { BrowserTab } from "../browser-tab.js";
 import { remainingTime, XiaohongshuError, type ErrorCode } from "../error.js";
 import { searchState, startSearch, type SearchHit } from "../operations/search.js";

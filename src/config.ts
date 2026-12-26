@@ -2,10 +2,9 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import type { AppConfig } from "./types.js";
 
-const defaultProfileDir = fileURLToPath(new URL("../../.xiaohongshu-profile", import.meta.url));
-const defaultConfigPath = fileURLToPath(new URL("../../config.json", import.meta.url));
+const defaultProfileDir = fileURLToPath(new URL("../.xiaohongshu-profile", import.meta.url));
+const defaultConfigPath = fileURLToPath(new URL("../config.json", import.meta.url));
 
 const maxPagesSchema = z.number().int().positive();
 const timerDurationSchema = z.number().int().positive().max(2_147_483_647);
@@ -106,4 +105,33 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     login: Object.freeze({ timeoutMs: loginTimeoutMs }),
     pageCache: Object.freeze({ idleTtlMs: pageIdleTtlMs, maxPages, taskTimeoutSeconds }),
   });
+}
+
+export interface AppConfig {
+  readonly server: {
+    readonly transport: "http" | "stdio";
+    readonly host: string;
+    readonly port: number;
+    readonly apiKey?: string;
+  };
+  readonly browser: {
+    readonly profileDir: string;
+    readonly storageStatePath: string;
+    readonly headed: boolean;
+    readonly responseTimeoutMs: number;
+  };
+  readonly login: {
+    readonly timeoutMs: number;
+  };
+  readonly pageCache: {
+    readonly idleTtlMs: number;
+    readonly maxPages: number;
+    readonly taskTimeoutSeconds: number;
+  };
+}
+
+let config: AppConfig | undefined;
+
+export function getConfig(): AppConfig {
+  return config ??= loadConfig(process.env);
 }

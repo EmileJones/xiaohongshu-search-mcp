@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { launchChromium } from "../dist/browser/chromium.js";
-import { openManualBrowser } from "../dist/manual-test.js";
+import { openManualBrowser } from "../dist/app/manual-test.js";
 
 const origin = "https://www.xiaohongshu.com";
 

@@ -4,11 +4,11 @@ import test from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { beforeDeadline } from "../dist/browser/deadline.js";
-import { createMcpServer } from "../dist/mcp/server.js";
+import { createMcpServer } from "../dist/mcp/impl/server.js";
 import { BrowserXiaohongshuClient } from "../dist/xiaohongshu/browser-client.js";
 import { BrowserTabPool } from "../dist/xiaohongshu/browser-tab-pool.js";
 import { BrowserTab } from "../dist/xiaohongshu/browser-tab.js";
-import { XiaohongshuMcpClient } from "../dist/xiaohongshu/mcp-client.js";
+import { XiaohongshuMcpClient } from "../dist/mcp/impl/xiaohongshu-tools.js";
 
 const limit = 200;
 const timeout = { code: "timeout" };

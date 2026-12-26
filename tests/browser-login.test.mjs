@@ -7,7 +7,7 @@ import { toBuffer } from "qrcode";
 import { classifyAccess, xiaohongshuOrigin } from "../dist/browser/page.js";
 import { BrowserSession } from "../dist/browser/session.js";
 import { saveVerifiedState } from "../dist/browser/storage-state.js";
-import { checkLogin } from "../dist/login/check.js";
+import { checkLogin } from "../dist/login/login-status.js";
 import { watchQrCode } from "../dist/login/qrcode.js";
 
 const emptyState = { cookies: [], origins: [] };

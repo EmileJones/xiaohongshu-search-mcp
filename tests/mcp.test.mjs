@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { createMcpServer } from "../dist/mcp/server.js";
+import { createMcpServer } from "../dist/mcp/impl/server.js";
 import { XiaohongshuError } from "../dist/xiaohongshu/error.js";
-import { XiaohongshuMcpClient } from "../dist/xiaohongshu/mcp-client.js";
+import { XiaohongshuMcpClient } from "../dist/mcp/impl/xiaohongshu-tools.js";
 
 test("MCP provider validates inputs and exposes the seven documented result shapes", async t => {
   const received = [];
