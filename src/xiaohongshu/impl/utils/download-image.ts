@@ -1,5 +1,5 @@
-import { XiaohongshuError } from "../error.js";
-import type { ImageBlock } from "../types.js";
+import { XiaohongshuError } from "../../error/index.js";
+import type { ImageBlock } from "../../entity/image.js";
 
 const imageHosts = new Set(["sns-webpic-qc.xhscdn.com", "sns-webpic-backup.xhscdn.com"]);
 const maxImageBytes = 5 * 1024 * 1024;

@@ -1,10 +1,11 @@
 import { errors, type Page } from "playwright";
-import { classifyAccess, xiaohongshuOrigin } from "../../browser/page.js";
+import { classifyAccess } from "../../utils/browser-page.js";
+import { xiaohongshuOrigin } from "../../constant/site.js";
 import { checkLogin } from "../../login/login-status.js";
-import type { BrowserTab } from "../browser-tab.js";
-import { remainingTime, XiaohongshuError, type ErrorCode } from "../error.js";
-import { searchState, startSearch, type SearchHit } from "../operations/search.js";
-import type { NoteTarget } from "../types.js";
+import type { BrowserTab } from "./browser-tab.js";
+import { remainingTime, XiaohongshuError, type ErrorCode } from "../../../error/index.js";
+import { searchState, startSearch, type SearchHit } from "./search-results.js";
+import type { NoteTarget } from "../../types.js";
 import { NotePage } from "./note-page.js";
 import { SearchPage } from "./search-page.js";
 

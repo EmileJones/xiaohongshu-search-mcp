@@ -3,14 +3,10 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { defineTool as registerTextTool } from "./tool.js";
 import type { McpProvider, McpTool, ToolDefinition } from "../tool.js";
 import {
-  listCommentsInput, listRepliesInput, reply, rootComment, viewCommentImageInput,
-} from "../../xiaohongshu/entity/comment.js";
-import { loginCheckResult } from "../../xiaohongshu/entity/login.js";
-import { getNoteInput, noteDetail, noteHit, searchNotesInput, viewNoteImageInput } from "../../xiaohongshu/entity/note.js";
-import { pageResultSchema } from "../../xiaohongshu/entity/pagination.js";
-import { mapError } from "../../xiaohongshu/error.js";
-import type { XiaohongshuOperations } from "../../xiaohongshu/client.js";
-import type { ImageBlock } from "../../xiaohongshu/types.js";
+  getNoteInput, listCommentsInput, listRepliesInput, loginCheckResult, mapError, noteDetail, noteHit,
+  pageResultSchema, reply, rootComment, searchNotesInput, viewCommentImageInput, viewNoteImageInput,
+  type ImageBlock, type XiaohongshuOperations,
+} from "../../xiaohongshu/index.js";
 
 async function observeTool<Result>(name: string, execute: () => Promise<Result>): Promise<Result> {
   const started = performance.now();

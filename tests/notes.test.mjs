@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { launchChromium } from "../dist/browser/chromium.js";
-import { BrowserXiaohongshuClient } from "../dist/xiaohongshu/browser-client.js";
-import { BrowserTab } from "../dist/xiaohongshu/browser-tab.js";
-import { NotePage } from "../dist/xiaohongshu/pages/note-page.js";
-import { downloadImage, imageCandidates } from "../dist/xiaohongshu/operations/image.js";
+import { launchChromium } from "../dist/xiaohongshu/impl/browser/impl/chromium.js";
+import { BrowserXiaohongshuClient } from "../dist/xiaohongshu/impl/playwright-xiaohongshu-client.js";
+import { BrowserTab } from "../dist/xiaohongshu/impl/pages/impl/browser-tab.js";
+import { NotePage } from "../dist/xiaohongshu/impl/pages/impl/note-page.js";
+import { downloadImage, imageCandidates } from "../dist/xiaohongshu/impl/utils/download-image.js";
 
 const origin = "https://www.xiaohongshu.com";
 const host = "sns-webpic-qc.xhscdn.com";

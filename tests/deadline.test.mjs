@@ -3,11 +3,11 @@ import { EventEmitter } from "node:events";
 import test from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { beforeDeadline } from "../dist/browser/deadline.js";
+import { beforeDeadline } from "../dist/xiaohongshu/impl/browser/impl/deadline.js";
 import { createMcpServer } from "../dist/mcp/impl/server.js";
-import { BrowserXiaohongshuClient } from "../dist/xiaohongshu/browser-client.js";
-import { BrowserTabPool } from "../dist/xiaohongshu/browser-tab-pool.js";
-import { BrowserTab } from "../dist/xiaohongshu/browser-tab.js";
+import { BrowserXiaohongshuClient } from "../dist/xiaohongshu/impl/playwright-xiaohongshu-client.js";
+import { BrowserTabPool } from "../dist/xiaohongshu/impl/tab-pool/impl/browser-tab-pool.js";
+import { BrowserTab } from "../dist/xiaohongshu/impl/pages/impl/browser-tab.js";
 import { XiaohongshuMcpClient } from "../dist/mcp/impl/xiaohongshu-tools.js";
 
 const limit = 200;

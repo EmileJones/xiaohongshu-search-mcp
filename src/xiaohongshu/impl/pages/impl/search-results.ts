@@ -1,9 +1,10 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { errors, type Page, type Response } from "playwright";
-import { remainingTime } from "../../browser/deadline.js";
-import { classifyAccess, openExplore, xiaohongshuOrigin as origin } from "../../browser/page.js";
-import { XiaohongshuError } from "../error.js";
-import type { Batch } from "../types.js";
+import { remainingTime } from "../../browser/impl/deadline.js";
+import { classifyAccess, openExplore } from "../../utils/browser-page.js";
+import { xiaohongshuOrigin as origin } from "../../constant/site.js";
+import { XiaohongshuError } from "../../../error/index.js";
+import type { Batch } from "../../types.js";
 
 const searchPath = "/api/sns/web/v2/search/notes";
 const cardLinks = 'a[href*="/search_result/"], a[href*="/explore/"]';

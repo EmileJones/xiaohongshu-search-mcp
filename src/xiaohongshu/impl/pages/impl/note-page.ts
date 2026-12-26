@@ -1,14 +1,14 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { errors, type Locator, type Page, type Response } from "playwright";
-import type { BrowserTab, CurrentPage } from "../browser-tab.js";
-import { classifyAccess } from "../../browser/page.js";
-import { remainingTime, XiaohongshuError } from "../error.js";
-import type { Batch, NoteTarget } from "../types.js";
-import type { PageQuery } from "../entity/pagination.js";
-import { detailId, type ReadNote } from "../operations/detail.js";
-import { searchState, startSearch, type SearchHit } from "../operations/search.js";
-import { imageCandidates } from "../operations/image.js";
-import { appendBatch, readList, type ListState } from "../utils/pagination.js";
+import type { BrowserTab, CurrentPage } from "./browser-tab.js";
+import { classifyAccess } from "../../utils/browser-page.js";
+import { remainingTime, XiaohongshuError } from "../../../error/index.js";
+import type { Batch, NoteTarget } from "../../types.js";
+import type { PageQuery } from "../../../entity/pagination.js";
+import { detailId, type ReadNote } from "./note-detail.js";
+import { searchState, startSearch, type SearchHit } from "./search-results.js";
+import { imageCandidates } from "../../utils/download-image.js";
+import { appendBatch, readList, type ListState } from "../../utils/pagination.js";
 import { openNoteWithRecovery } from "./open-note.js";
 import { canResumeSearch, SearchPage, type SearchResume } from "./search-page.js";
 

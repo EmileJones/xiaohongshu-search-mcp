@@ -1,11 +1,12 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { errors, type Locator, type Page } from "playwright";
-import { contextOptions, launchChromium } from "../browser/chromium.js";
-import { classifyAccess, loginDialogSelector, openExplore } from "../browser/page.js";
-import { BrowserSession } from "../browser/session.js";
-import { saveVerifiedState, type StorageState } from "../browser/storage-state.js";
-import type { AppConfig } from "../config.js";
-import { XiaohongshuError } from "../xiaohongshu/error.js";
+import { contextOptions, launchChromium } from "../browser/impl/chromium.js";
+import { classifyAccess, openExplore } from "../utils/browser-page.js";
+import { loginDialogSelector } from "../constant/site.js";
+import { BrowserSession } from "../browser/impl/session.js";
+import { saveVerifiedState, type StorageState } from "../browser/impl/storage-state.js";
+import type { AppConfig } from "../../../config.js";
+import { XiaohongshuError } from "../../error/index.js";
 import { observeAccount } from "./account.js";
 import { checkLogin } from "./login-status.js";
 import { watchQrCode } from "./qrcode.js";

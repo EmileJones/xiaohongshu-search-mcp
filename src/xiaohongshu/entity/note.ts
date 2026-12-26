@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { imageIndex, imagePosition } from "./image.js";
 import { limit, offset } from "./pagination.js";
 
 const keyword = z.string().trim().refine(word => {
@@ -6,8 +7,6 @@ const keyword = z.string().trim().refine(word => {
   return length >= 1 && length <= 200;
 });
 const noteId = z.string().regex(/^[a-f0-9]{24}$/i).toLowerCase();
-export const imageIndex = z.number().int().nonnegative();
-export const imagePosition = z.strictObject({ imageIndex });
 
 export const searchNotesInput = z.strictObject({
   keyword,

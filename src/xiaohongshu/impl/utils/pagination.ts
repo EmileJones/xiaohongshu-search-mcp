@@ -1,5 +1,5 @@
-import type { PageQuery, PageResult } from "../entity/pagination.js";
-import { remainingTime, XiaohongshuError } from "../error.js";
+import type { PageQuery, PageResult } from "../../entity/pagination.js";
+import { remainingTime, XiaohongshuError } from "../../error/index.js";
 import type { Batch } from "../types.js";
 
 const partialCodes = new Set([

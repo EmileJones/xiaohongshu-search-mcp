@@ -4,11 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { toBuffer } from "qrcode";
-import { classifyAccess, xiaohongshuOrigin } from "../dist/browser/page.js";
-import { BrowserSession } from "../dist/browser/session.js";
-import { saveVerifiedState } from "../dist/browser/storage-state.js";
-import { checkLogin } from "../dist/login/login-status.js";
-import { watchQrCode } from "../dist/login/qrcode.js";
+import { classifyAccess } from "../dist/xiaohongshu/impl/utils/browser-page.js";
+import { xiaohongshuOrigin } from "../dist/xiaohongshu/impl/constant/site.js";
+import { BrowserSession } from "../dist/xiaohongshu/impl/browser/impl/session.js";
+import { saveVerifiedState } from "../dist/xiaohongshu/impl/browser/impl/storage-state.js";
+import { checkLogin } from "../dist/xiaohongshu/impl/login/login-status.js";
+import { watchQrCode } from "../dist/xiaohongshu/impl/login/qrcode.js";
 
 const emptyState = { cookies: [], origins: [] };
 const newState = {

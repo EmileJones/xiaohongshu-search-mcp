@@ -1,6 +1,7 @@
 import type { Page, Response } from "playwright";
-import { accessError, accessStatus, xiaohongshuOrigin } from "../browser/page.js";
-import type { LoginStatus } from "../xiaohongshu/entity/login.js";
+import { accessError, accessStatus } from "../utils/browser-page.js";
+import { xiaohongshuOrigin } from "../constant/site.js";
+import type { LoginStatus } from "../../entity/login.js";
 
 const accountPath = "/api/sns/web/v2/user/me";
 const accountOrigins = new Set([xiaohongshuOrigin, "https://edith.xiaohongshu.com"]);

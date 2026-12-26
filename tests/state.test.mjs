@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
-import { XiaohongshuError } from "../dist/xiaohongshu/error.js";
-import { BrowserTab } from "../dist/xiaohongshu/browser-tab.js";
-import { BrowserTabPool } from "../dist/xiaohongshu/browser-tab-pool.js";
-import { HomePage } from "../dist/xiaohongshu/pages/home-page.js";
-import { readList } from "../dist/xiaohongshu/utils/pagination.js";
+import { XiaohongshuError } from "../dist/xiaohongshu/error/index.js";
+import { BrowserTab } from "../dist/xiaohongshu/impl/pages/impl/browser-tab.js";
+import { BrowserTabPool } from "../dist/xiaohongshu/impl/tab-pool/impl/browser-tab-pool.js";
+import { HomePage } from "../dist/xiaohongshu/impl/pages/impl/home-page.js";
+import { readList } from "../dist/xiaohongshu/impl/utils/pagination.js";
 
 const item = id => ({ id });
 const deadline = () => Date.now() + 5_000;

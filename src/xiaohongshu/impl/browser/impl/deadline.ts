@@ -1,6 +1,6 @@
-import { XiaohongshuError } from "../xiaohongshu/error.js";
+import { XiaohongshuError } from "../../../error/index.js";
 
-export { remainingTime } from "../xiaohongshu/error.js";
+export { remainingTime } from "../../../error/index.js";
 
 export async function beforeDeadline<T>(
   deadline: number, work: () => Promise<T>, onTimeout?: () => void,

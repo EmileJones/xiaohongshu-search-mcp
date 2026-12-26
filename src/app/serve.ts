@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { BrowserSession } from "../browser/session.js";
+import { BrowserSession } from "../xiaohongshu/impl/browser/index.js";
 import { getConfig } from "../config.js";
 import { createMcpServer, XiaohongshuMcpClient } from "../mcp/index.js";
 import { BrowserXiaohongshuClient } from "../xiaohongshu/index.js";

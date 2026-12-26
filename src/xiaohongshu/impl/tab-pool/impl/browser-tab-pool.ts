@@ -1,6 +1,6 @@
-import { beforeDeadline } from "../browser/deadline.js";
-import type { BrowserTab } from "./browser-tab.js";
-import { remainingTime, XiaohongshuError } from "./error.js";
+import { beforeDeadline } from "../../browser/impl/deadline.js";
+import type { BrowserTab } from "../../pages/impl/browser-tab.js";
+import { remainingTime, XiaohongshuError } from "../../../error/index.js";
 
 interface Slot {
   tab: Promise<BrowserTab>;

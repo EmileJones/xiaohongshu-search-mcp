@@ -1,35 +1,27 @@
-import { beforeDeadline } from "../browser/deadline.js";
-import type { BrowserSession } from "../browser/session.js";
-import type { AppConfig } from "../config.js";
-import type { BrowserTab } from "./browser-tab.js";
-import { BrowserTabPool } from "./browser-tab-pool.js";
-import type { ListCommentsInput, ListRepliesInput, Reply, RootComment, ViewCommentImageInput } from "./entity/comment.js";
-import type { LoginCheckResult } from "./entity/login.js";
-import type { NoteLocation, SearchNotesInput, ViewNoteImageInput } from "./entity/note.js";
-import { remainingTime, XiaohongshuError } from "./error.js";
-import type { XiaohongshuOperations } from "./client.js";
-import { detailId } from "./operations/detail.js";
-import { downloadImage } from "./operations/image.js";
-import type { SearchHit } from "./operations/search.js";
-import { HomePage } from "./pages/home-page.js";
-import { NotePage, type ReplyRow, type RootRow } from "./pages/note-page.js";
-import { SearchPage } from "./pages/search-page.js";
+import { beforeDeadline } from "./browser/impl/deadline.js";
+import type { BrowserSession } from "./browser/impl/session.js";
+import type { AppConfig } from "../../config.js";
+import type { BrowserTab } from "./pages/impl/browser-tab.js";
+import { BrowserTabPool } from "./tab-pool/impl/browser-tab-pool.js";
+import type { ListCommentsInput, ListRepliesInput, Reply, RootComment, ViewCommentImageInput } from "../entity/comment.js";
+import type { LoginCheckResult } from "../entity/login.js";
+import type { NoteLocation, SearchNotesInput, ViewNoteImageInput } from "../entity/note.js";
+import { remainingTime, XiaohongshuError } from "../error/index.js";
+import type { XiaohongshuOperations } from "../client.js";
+import { detailId } from "./pages/impl/note-detail.js";
+import { downloadImage } from "./utils/download-image.js";
+import type { SearchHit } from "./pages/impl/search-results.js";
+import { HomePage } from "./pages/impl/home-page.js";
+import { NotePage, type ReplyRow, type RootRow } from "./pages/impl/note-page.js";
+import { SearchPage } from "./pages/impl/search-page.js";
+import { getCompleted, saveCompleted, type CompletedLists } from "./result-cache/index.js";
 import { slicePage } from "./utils/pagination.js";
 
 type SearchKey = { type: "search"; keyword: string };
 type NoteKey = { type: "note"; noteId: string };
 type CapturedNote = { hit: SearchHit; seenAt: number };
-type CompletedList =
-  | { type: "search"; items: SearchHit[] }
-  | { type: "comments"; items: RootComment[] }
-  | { type: "replies"; items: Reply[] };
-type CompletedLists = Map<string, { list: CompletedList; savedAt: number }>;
-
 const noteLinkTtlMs = 30 * 60_000;
 const maxNoteLinks = 4096;
-const completedListTtlMs = 5 * 60_000;
-const maxCompletedLists = 256;
-
 function missingNote(): XiaohongshuError {
   return new XiaohongshuError("note_unavailable", "找不到可用的笔记卡片链接，请重新搜索该笔记。");
 }
@@ -90,7 +82,7 @@ export class BrowserXiaohongshuClient implements XiaohongshuOperations {
     const deadline = await this.begin();
     const { notes, completed } = this.activeSession();
     const key = `search:${input.keyword}`;
-    const cached = this.getCompleted(completed, key);
+    const cached = getCompleted(completed, key);
     if (cached?.list.type === "search") {
       const result = slicePage(cached.list.items, input);
       this.rememberNotes(notes, result.items, cached.savedAt);
@@ -100,7 +92,7 @@ export class BrowserXiaohongshuClient implements XiaohongshuOperations {
       search => search.listNotes(input, deadline));
     const seenAt = Date.now();
     this.rememberNotes(notes, result.items, seenAt);
-    if (result.completed) this.saveCompleted(completed, key, { type: "search", items: result.completed }, seenAt);
+    if (result.completed) saveCompleted(completed, key, { type: "search", items: result.completed }, seenAt);
     return { items: result.items.map(noteHit), page: result.page };
   }
 
@@ -134,12 +126,12 @@ export class BrowserXiaohongshuClient implements XiaohongshuOperations {
     const deadline = await this.begin();
     const { completed } = this.activeSession();
     const key = `comments:${input.noteId}`;
-    const cached = this.getCompleted(completed, key);
+    const cached = getCompleted(completed, key);
     if (cached?.list.type === "comments") return slicePage(cached.list.items, input);
     const result = await this.usePage({ type: "note", noteId: input.noteId }, deadline,
       note => note.listComments(input, deadline));
     if (result.completed) {
-      this.saveCompleted(completed, key, { type: "comments", items: result.completed.map(rootComment) });
+      saveCompleted(completed, key, { type: "comments", items: result.completed.map(rootComment) });
     }
     return { items: result.items.map(rootComment), page: result.page };
   }
@@ -148,12 +140,12 @@ export class BrowserXiaohongshuClient implements XiaohongshuOperations {
     const deadline = await this.begin();
     const { completed } = this.activeSession();
     const key = `replies:${input.noteId}:${input.rootCommentId}`;
-    const cached = this.getCompleted(completed, key);
+    const cached = getCompleted(completed, key);
     if (cached?.list.type === "replies") return slicePage(cached.list.items, input);
     const result = await this.usePage({ type: "note", noteId: input.noteId }, deadline,
       note => note.listReplies(input.rootCommentId, input, deadline));
     if (result.completed) {
-      this.saveCompleted(completed, key, { type: "replies", items: result.completed.map(reply) });
+      saveCompleted(completed, key, { type: "replies", items: result.completed.map(reply) });
     }
     return { items: result.items.map(reply), page: result.page };
   }
@@ -249,24 +241,6 @@ export class BrowserXiaohongshuClient implements XiaohongshuOperations {
         const oldest = notes.keys().next();
         if (!oldest.done) notes.delete(oldest.value);
       }
-    }
-  }
-
-  private getCompleted(lists: CompletedLists, key: string) {
-    const hit = lists.get(key);
-    if (!hit) return;
-    lists.delete(key);
-    if (Date.now() - hit.savedAt >= completedListTtlMs) return;
-    lists.set(key, hit);
-    return hit;
-  }
-
-  private saveCompleted(lists: CompletedLists, key: string, list: CompletedList, savedAt = Date.now()): void {
-    lists.delete(key);
-    lists.set(key, { list, savedAt });
-    if (lists.size > maxCompletedLists) {
-      const oldest = lists.keys().next();
-      if (!oldest.done) lists.delete(oldest.value);
     }
   }
 

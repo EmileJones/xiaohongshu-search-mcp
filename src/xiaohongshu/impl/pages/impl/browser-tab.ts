@@ -1,8 +1,8 @@
 import type { Page } from "playwright";
-import { XiaohongshuError } from "./error.js";
-import { HomePage } from "./pages/home-page.js";
-import type { NotePage } from "./pages/note-page.js";
-import type { SearchPage } from "./pages/search-page.js";
+import { XiaohongshuError } from "../../../error/index.js";
+import { HomePage } from "./home-page.js";
+import type { NotePage } from "./note-page.js";
+import type { SearchPage } from "./search-page.js";
 
 export type CurrentPage = HomePage | SearchPage | NotePage;
 

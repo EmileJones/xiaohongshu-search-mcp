@@ -1,8 +1,8 @@
 import type { Page } from "playwright";
-import { XiaohongshuError } from "../error.js";
-import { openNote } from "../operations/detail.js";
-import { loadSearch, searchState, startSearch } from "../operations/search.js";
-import type { NoteTarget } from "../types.js";
+import { XiaohongshuError } from "../../../error/index.js";
+import { openNote } from "./note-detail.js";
+import { loadSearch, searchState, startSearch } from "./search-results.js";
+import type { NoteTarget } from "../../types.js";
 
 export async function openNoteWithRecovery(
   page: Page, note: NoteTarget, deadline: number,

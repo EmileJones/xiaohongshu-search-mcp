@@ -1,10 +1,10 @@
 import { equal, rejects } from "node:assert/strict";
 import { test } from "node:test";
-import { launchChromium } from "../dist/browser/chromium.js";
-import { xiaohongshuOrigin } from "../dist/browser/page.js";
-import { BrowserTab } from "../dist/xiaohongshu/browser-tab.js";
-import { HomePage } from "../dist/xiaohongshu/pages/home-page.js";
-import { NotePage } from "../dist/xiaohongshu/pages/note-page.js";
+import { launchChromium } from "../dist/xiaohongshu/impl/browser/impl/chromium.js";
+import { xiaohongshuOrigin } from "../dist/xiaohongshu/impl/constant/site.js";
+import { BrowserTab } from "../dist/xiaohongshu/impl/pages/impl/browser-tab.js";
+import { HomePage } from "../dist/xiaohongshu/impl/pages/impl/home-page.js";
+import { NotePage } from "../dist/xiaohongshu/impl/pages/impl/note-page.js";
 
 const noteId = "a".repeat(24);
 const target = `/explore/${noteId}?xsec_token=fixture`;

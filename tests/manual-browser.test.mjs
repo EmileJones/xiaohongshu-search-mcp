@@ -3,8 +3,8 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { launchChromium } from "../dist/browser/chromium.js";
-import { openManualBrowser } from "../dist/app/manual-test.js";
+import { launchChromium } from "../dist/xiaohongshu/impl/browser/impl/chromium.js";
+import { openManualBrowser } from "../dist/xiaohongshu/index.js";
 
 const origin = "https://www.xiaohongshu.com";
 

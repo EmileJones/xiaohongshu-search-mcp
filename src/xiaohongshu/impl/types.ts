@@ -8,9 +8,3 @@ export interface NoteTarget {
   originalHref: string;
   keyword: string;
 }
-
-export type ImageBlock = {
-  type: "image";
-  mimeType: string;
-  data: string;
-};

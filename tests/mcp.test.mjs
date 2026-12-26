@@ -3,7 +3,7 @@ import test from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createMcpServer } from "../dist/mcp/impl/server.js";
-import { XiaohongshuError } from "../dist/xiaohongshu/error.js";
+import { XiaohongshuError } from "../dist/xiaohongshu/error/index.js";
 import { XiaohongshuMcpClient } from "../dist/mcp/impl/xiaohongshu-tools.js";
 
 test("MCP provider validates inputs and exposes the seven documented result shapes", async t => {

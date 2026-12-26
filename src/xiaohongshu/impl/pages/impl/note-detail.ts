@@ -1,10 +1,11 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { errors, type Page, type Response } from "playwright";
-import { remainingTime } from "../../browser/deadline.js";
-import { classifyAccess, xiaohongshuOrigin as origin } from "../../browser/page.js";
-import { XiaohongshuError } from "../error.js";
-import type { NoteTarget } from "../types.js";
-import { imageCandidates } from "./image.js";
+import { remainingTime } from "../../browser/impl/deadline.js";
+import { classifyAccess } from "../../utils/browser-page.js";
+import { xiaohongshuOrigin as origin } from "../../constant/site.js";
+import { XiaohongshuError } from "../../../error/index.js";
+import type { NoteTarget } from "../../types.js";
+import { imageCandidates } from "../../utils/download-image.js";
 
 const feedPath = "/api/sns/web/v1/feed";
 const detailSelector = ".note-detail-mask, #noteContainer, .note-container";

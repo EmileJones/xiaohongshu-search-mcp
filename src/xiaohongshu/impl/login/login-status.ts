@@ -1,8 +1,9 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { errors, type Page } from "playwright";
-import { classifyAccess, openExplore, xiaohongshuOrigin } from "../browser/page.js";
-import type { LoginStatus } from "../xiaohongshu/entity/login.js";
-import { XiaohongshuError } from "../xiaohongshu/error.js";
+import { classifyAccess, openExplore } from "../utils/browser-page.js";
+import { xiaohongshuOrigin } from "../constant/site.js";
+import type { LoginStatus } from "../../entity/login.js";
+import { XiaohongshuError } from "../../error/index.js";
 import { observeAccount } from "./account.js";
 
 export function loginCheckFailure(error: unknown): LoginStatus {

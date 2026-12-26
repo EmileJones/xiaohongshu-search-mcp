@@ -1,10 +1,10 @@
 import type { Page } from "playwright";
-import type { BrowserTab } from "../browser-tab.js";
-import type { PageQuery } from "../entity/pagination.js";
-import { remainingTime, XiaohongshuError } from "../error.js";
-import { isSearchUrl, loadSearch, searchState, startSearch, type SearchHit, type SearchState } from "../operations/search.js";
-import type { Batch } from "../types.js";
-import { appendBatch, readList, type ListState } from "../utils/pagination.js";
+import type { BrowserTab } from "./browser-tab.js";
+import type { PageQuery } from "../../../entity/pagination.js";
+import { remainingTime, XiaohongshuError } from "../../../error/index.js";
+import { isSearchUrl, loadSearch, searchState, startSearch, type SearchHit, type SearchState } from "./search-results.js";
+import type { Batch } from "../../types.js";
+import { appendBatch, readList, type ListState } from "../../utils/pagination.js";
 import { NotePage } from "./note-page.js";
 
 export interface SearchResume {

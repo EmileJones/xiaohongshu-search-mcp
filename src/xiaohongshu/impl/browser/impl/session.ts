@@ -1,6 +1,6 @@
 import type { Browser, BrowserContext, Page } from "playwright";
-import { BrowserTab } from "../xiaohongshu/browser-tab.js";
-import { XiaohongshuError } from "../xiaohongshu/error.js";
+import { BrowserTab } from "../../pages/impl/browser-tab.js";
+import { XiaohongshuError } from "../../../error/index.js";
 import { contextOptions, launchChromium } from "./chromium.js";
 import { loadStorageState } from "./storage-state.js";
 

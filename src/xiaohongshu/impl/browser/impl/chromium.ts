@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { delimiter } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type BrowserContextOptions } from "playwright";
-import { XiaohongshuError } from "../xiaohongshu/error.js";
+import { XiaohongshuError } from "../../../error/index.js";
 
 export const contextOptions: BrowserContextOptions = {
   locale: "zh-CN",
@@ -15,7 +15,7 @@ function chromiumEnv(headed: boolean): NodeJS.ProcessEnv {
   if (process.platform !== "linux") return env;
   if (process.arch === "x64" || process.arch === "arm64") {
     const multiarch = { x64: "x86_64-linux-gnu", arm64: "aarch64-linux-gnu" };
-    const localLibs = fileURLToPath(new URL(`../../.chromium-libs/usr/lib/${multiarch[process.arch]}/`, import.meta.url));
+    const localLibs = fileURLToPath(new URL(`../../../../../.chromium-libs/usr/lib/${multiarch[process.arch]}/`, import.meta.url));
     if (existsSync(localLibs)) {
       env.LD_LIBRARY_PATH = [localLibs, env.LD_LIBRARY_PATH].filter(Boolean).join(delimiter);
     }

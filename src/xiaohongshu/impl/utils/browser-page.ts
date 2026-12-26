@@ -1,9 +1,8 @@
 import { errors, type Page } from "playwright";
-import { XiaohongshuError } from "../xiaohongshu/error.js";
-import { remainingTime } from "./deadline.js";
+import { XiaohongshuError } from "../../error/index.js";
+import { remainingTime } from "../browser/impl/deadline.js";
+import { loginDialogSelector, xiaohongshuOrigin } from "../constant/site.js";
 
-export const xiaohongshuOrigin = "https://www.xiaohongshu.com";
-export const loginDialogSelector = ".login-container, #login-container";
 export type AccessCode = "login_required" | "verification_required" | "access_restricted" | "rate_limited";
 
 const accessMessages: Record<AccessCode, string> = {

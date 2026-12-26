@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, open, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { BrowserContext } from "playwright";
-import { XiaohongshuError } from "../xiaohongshu/error.js";
+import { XiaohongshuError } from "../../../error/index.js";
 
 export type StorageState = Awaited<ReturnType<BrowserContext["storageState"]>>;
 type SnapshotRead = { revision: string | null; state?: StorageState };

@@ -1,6 +1,5 @@
 import { getConfig } from "../config.js";
-import { mapError } from "../xiaohongshu/error.js";
-import { runLogin } from "../login/session.js";
+import { mapError, runLogin } from "../xiaohongshu/index.js";
 
 async function login(args: string[]): Promise<void> {
   if (args.length > 1) throw new Error("Unexpected arguments");

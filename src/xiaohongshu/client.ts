@@ -2,7 +2,7 @@ import type { ListCommentsInput, ListRepliesInput, Reply, RootComment, ViewComme
 import type { LoginCheckResult } from "./entity/login.js";
 import type { NoteDetail, NoteHit, NoteLocation, SearchNotesInput, ViewNoteImageInput } from "./entity/note.js";
 import type { PageResult } from "./entity/pagination.js";
-import type { ImageBlock } from "./types.js";
+import type { ImageBlock } from "./entity/image.js";
 
 export interface XiaohongshuOperations {
   checkLogin(): Promise<LoginCheckResult>;
