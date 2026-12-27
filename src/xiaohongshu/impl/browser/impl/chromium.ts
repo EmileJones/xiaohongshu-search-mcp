@@ -1,11 +1,22 @@
 import { existsSync } from "node:fs";
 import { delimiter } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium, type Browser, type BrowserContextOptions } from "playwright";
+import type { Browser, BrowserContextOptions } from "playwright";
+import { chromium } from "playwright-extra";
+import StealthPlugin from "puppeteer-extra-plugin-stealth";
 import { XiaohongshuError } from "../../../error/index.js";
 
+// Every browser starts here, so the plugin applies to each context and page later created
+// from it. Stealth defaults navigator.languages to en-US,en, which would contradict the
+// context locale, so both are kept on the same languages.
+const languages = ["zh-CN", "zh"];
+
+chromium.use(StealthPlugin());
+chromium.plugins.setDependencyDefaults("stealth/evasions/navigator.languages", { languages });
+chromium.plugins.setDependencyDefaults("stealth/evasions/user-agent-override", { locale: languages.join(",") });
+
 export const contextOptions: BrowserContextOptions = {
-  locale: "zh-CN",
+  locale: languages[0],
   viewport: { width: 1280, height: 900 },
   screen: { width: 1920, height: 1080 },
 };
