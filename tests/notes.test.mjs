@@ -219,7 +219,7 @@ test("a hidden search box can load the public results page and confirm an empty 
     if (url.pathname === "/explore") {
       return route.fulfill({ contentType: "text/html", body: '<input id="search-input" hidden>' });
     }
-    if (url.pathname === "/search_result" && url.searchParams.get("keyword") === keyword) {
+    if (url.pathname === "/search_result/" && url.searchParams.get("keyword") === keyword) {
       return route.fulfill({ contentType: "text/html; charset=utf-8", body: `<script>
         fetch(${JSON.stringify(searchPath)}, {
           method: "POST", body: JSON.stringify({ keyword: ${JSON.stringify(keyword)}, page: 1 })
@@ -237,6 +237,44 @@ test("a hidden search box can load the public results page and confirm an empty 
     { items: [], page: { hasMore: false }, completed: [] });
 });
 
+test("search uses the official image filter and counts only confirmed images in its fallback", async t => {
+  const browser = await launchChromium(false);
+  t.after(() => browser.close());
+  const video = "d".repeat(24);
+  const unknown = "e".repeat(24);
+  for (const official of [true, false]) {
+    const page = await browser.newPage();
+    const requests = [];
+    await page.route(origin + "/**", async route => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/explore") return route.fulfill({ contentType: "text/html", body: homeFixture(official) });
+      if (url.pathname !== searchPath) return route.abort();
+      const { keyword: query, page: number, note_type: type } = route.request().postDataJSON();
+      if (query !== keyword) return route.fulfill({ json: { code: 0, data: { items: [] } } });
+      requests.push([type, number]);
+      const rows = type === 2 ? [[last, "normal"]] : number === 1 ? [[video, "video"], [unknown, "new-type"], [id, "normal"]]
+        : [[last, "normal"]];
+      const items = rows.map(([id, type]) => ({ id, note_card: { type } }));
+      return route.fulfill({ json: { code: 0, data: { items, has_more: type !== 2 && number === 1 } } });
+    });
+
+    try {
+      const tab = new BrowserTab(page);
+      const deadline = () => Date.now() + 12_000;
+      const search = await tab.getCurrentPage().search(keyword, deadline());
+      const first = await search.listNotes({ offset: 0, limit: 1 }, deadline());
+      assert.deepEqual(first.items.map(item => item.id), official ? [last] : [id]);
+      assert.equal(first.page.hasMore, !official);
+      const next = await search.listNotes({ offset: 1, limit: 1 }, deadline());
+      assert.deepEqual(next.items.map(item => item.id), official ? [] : [last]);
+      assert.equal(next.page.hasMore, false);
+      assert.deepEqual(requests, official ? [[0, 1], [2, 1]] : [[0, 1], [0, 2]]);
+    } finally {
+      await page.close();
+    }
+  }
+});
+
 function noteFixture() {
   return `async function note(id, direct) {
     if (!direct) history.pushState({}, "", "/explore/" + id);
@@ -250,17 +288,18 @@ function noteFixture() {
   }`;
 }
 
-function homeFixture() {
+function homeFixture(official = false) {
   return `<!doctype html><meta charset="utf-8"><input id="search-input">
+  ${official ? '<button id="filter" hidden>筛选</button><button id="image" hidden>图文</button>' : ''}
   <main class="feeds-container" style="min-height:1800px"></main>
   <script>
   ${noteFixture()}
   const input = document.querySelector("#search-input");
   const result = document.querySelector("main");
   window.addEventListener("popstate", () => document.querySelector("#noteContainer")?.remove());
-  async function batch(keyword, page) {
+  async function batch(keyword, page, note_type = 0) {
     const response = await fetch(${JSON.stringify(searchPath)}, {
-      method: "POST", body: JSON.stringify({ keyword, page }),
+      method: "POST", body: JSON.stringify({ keyword, page, note_type }),
     });
     const { data } = await response.json();
     for (const item of data.items) {
@@ -272,12 +311,20 @@ function homeFixture() {
       result.append(card);
     }
   }
+  const filter = document.querySelector("#filter");
+  const image = document.querySelector("#image");
+  filter?.addEventListener("mouseenter", () => { image.hidden = false; });
+  image?.addEventListener("click", async () => {
+    result.replaceChildren();
+    await batch(input.value, 1, 2);
+  });
   input.addEventListener("keydown", async event => {
     if (event.key !== "Enter") return;
     const search = new URL("/search_result", location.origin);
     search.searchParams.set("keyword", input.value);
     history.pushState({}, "", search);
     await batch(input.value, 1);
+    if (filter) filter.hidden = false;
     window.addEventListener("scroll", async () => {
       await batch("unrelated", 2);
       await batch(input.value, 2);

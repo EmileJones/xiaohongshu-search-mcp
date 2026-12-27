@@ -13,7 +13,7 @@ export async function openNoteWithRecovery(
     if (!(error instanceof XiaohongshuError) || error.code !== "note_unavailable" || !note.keyword) throw error;
   }
 
-  const search = searchState(note.keyword);
+  const search = searchState(note.keyword, false);
   let batch = await startSearch(page, search, deadline);
   for (let step = 0; step <= 10; step++) {
     const found = batch.items.find(item => item.id === note.id);

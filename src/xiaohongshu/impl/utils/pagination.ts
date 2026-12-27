@@ -36,7 +36,8 @@ export async function readList<T extends { id: string }>(
     let noProgress = 0;
     for (let step = 0; !list.end && list.entries.size <= endIndex && step < 10; step++) {
       remainingTime(deadline);
-      noProgress = appendBatch(list, await advance()) === 0 ? noProgress + 1 : 0;
+      const batch = await advance();
+      noProgress = appendBatch(list, batch) || batch.advanced ? 0 : noProgress + 1;
       if (noProgress >= 2) break;
     }
   } catch (error) {

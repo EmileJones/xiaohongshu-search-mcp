@@ -62,7 +62,8 @@ export class SearchPage {
     let noProgress = 0;
     for (let step = 0; !this.results.entries.has(noteId) && !this.results.end && step < 10; step++) {
       remainingTime(deadline);
-      noProgress = appendBatch(this.results, await loadSearch(page, search, deadline)) ? 0 : noProgress + 1;
+      const batch = await loadSearch(page, search, deadline);
+      noProgress = appendBatch(this.results, batch) || batch.advanced ? 0 : noProgress + 1;
       if (noProgress === 2) break;
     }
     const hit = this.results.entries.get(noteId);

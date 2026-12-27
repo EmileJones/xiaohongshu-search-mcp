@@ -21,10 +21,16 @@ export type SearchHit = {
 };
 
 type CardData = Pick<SearchHit, "title" | "authorName" | "noteType">;
-export type SearchState = { keyword: string; pageNumber: number | null; metadata: Map<string, CardData> };
+export type SearchState = {
+  keyword: string;
+  imageOnly: boolean;
+  officialFilter?: boolean;
+  pageNumber: number | null;
+  metadata: Map<string, CardData>;
+};
 type SearchPayload = { pageNumber: number | null; end: boolean; count: number; notes: Map<string, CardData> };
-export function searchState(keyword: string): SearchState {
-  return { keyword, pageNumber: null, metadata: new Map() };
+export function searchState(keyword: string, imageOnly = true): SearchState {
+  return { keyword, imageOnly, pageNumber: null, metadata: new Map() };
 }
 
 function displayText(value: unknown): string | null {
@@ -58,6 +64,7 @@ function captureSearch(page: Page, state: SearchState) {
       return;
     }
     if (request?.keyword !== state.keyword) return;
+    if (state.officialFilter && request.note_type !== 2) return;
     const pageNumber = Number.isSafeInteger(request.page) ? Number(request.page) : null;
     if (pageNumber !== null && state.pageNumber !== null && pageNumber <= state.pageNumber) return;
     status = response.status();
@@ -132,11 +139,16 @@ function mergeCards(cards: SearchHit[], metadata: Map<string, CardData>): Search
       originalHref: previous?.originalHref.includes("xsec_token=") ? previous.originalHref : card.originalHref,
       title: previous?.title ?? card.title ?? extra?.title ?? null,
       authorName: previous?.authorName ?? card.authorName ?? extra?.authorName ?? null,
-      noteType: extra?.noteType && extra.noteType !== "unknown" ? extra.noteType
-        : previous?.noteType === "video" ? previous.noteType : card.noteType,
+      noteType: card.noteType === "video" || previous?.noteType === "video" ? "video"
+        : extra?.noteType ?? card.noteType,
     });
   }
   return [...byId.values()];
+}
+
+function searchHits(cards: SearchHit[], state: SearchState): SearchHit[] {
+  const hits = mergeCards(cards, state.metadata);
+  return state.imageOnly ? hits.filter(hit => hit.noteType === "image") : hits;
 }
 
 async function readBatch(
@@ -183,9 +195,71 @@ async function readBatch(
     throw new XiaohongshuError("unknown_access_state", "未能确认小红书搜索结果。");
   }
   return {
-    items: mergeCards(latest?.cards ?? [], state.metadata),
+    items: searchHits(latest?.cards ?? [], state),
     end: Boolean(latest?.end || latest?.empty || (payload?.end && (changed || payload.count === 0))),
+    advanced: changed && !initial,
   };
+}
+
+async function gotoSearch(page: Page, keyword: string, deadline: number): Promise<void> {
+  const url = new URL("/search_result/", origin);
+  url.searchParams.set("keyword", keyword);
+  url.searchParams.set("source", "web_explore_feed");
+  const result = await page.goto(url.href, { waitUntil: "domcontentloaded", timeout: remainingTime(deadline) })
+    .catch(error => {
+      if (error instanceof Error && error.message.includes("net::ERR_ABORTED")) return undefined;
+      throw error;
+    });
+  if (page.url() !== "about:blank") await classifyAccess(page, result?.status());
+}
+
+async function preferImageSearch(page: Page, state: SearchState, mixed: Batch<SearchHit>, deadline: number) {
+  const filter = page.getByText("筛选", { exact: true }).filter({ visible: true });
+  if (await filter.count() !== 1) return mixed;
+  const image = page.getByText("图文", { exact: true }).filter({ visible: true }).first();
+  const actionTimeout = () => Math.min(1000, remainingTime(deadline));
+  try {
+    await filter.hover({ timeout: actionTimeout() });
+    if (!await image.isVisible()) await filter.click({ timeout: actionTimeout() });
+    if (!await image.isVisible()) return mixed;
+  } catch (error) {
+    if (error instanceof errors.TimeoutError) return mixed;
+    throw error;
+  }
+
+  const filtered = searchState(state.keyword);
+  filtered.officialFilter = true;
+  const capture = captureSearch(page, filtered);
+  try {
+    await image.click({ timeout: actionTimeout() });
+    const until = Math.min(deadline, Date.now() + 4000);
+    while (!capture.payload && Date.now() < until) {
+      await classifyAccess(page, capture.status);
+      await delay(Math.min(100, Math.max(0, until - Date.now())));
+    }
+    if (capture.payload) {
+      const batch = await readBatch(page, filtered, deadline, capture, new Set(), true);
+      Object.assign(state, filtered);
+      return batch;
+    }
+  } catch (error) {
+    if (!(error instanceof errors.TimeoutError) && !(error instanceof XiaohongshuError &&
+        error.code === "unknown_access_state" && isSearchUrl(page.url(), state.keyword))) throw error;
+  } finally {
+    capture.close();
+  }
+
+  // The click may have reset the result list. Load a new, unfiltered first batch.
+  const fallback = searchState(state.keyword);
+  const baseline = captureSearch(page, fallback);
+  try {
+    await gotoSearch(page, state.keyword, deadline);
+    const batch = await readBatch(page, fallback, deadline, baseline, new Set(), true);
+    Object.assign(state, fallback);
+    return batch;
+  } finally {
+    baseline.close();
+  }
 }
 
 export async function startSearch(page: Page, state: SearchState, deadline: number): Promise<Batch<SearchHit>> {
@@ -204,6 +278,7 @@ export async function startSearch(page: Page, state: SearchState, deadline: numb
   await classifyAccess(page, navigation, { allowLoginDialog: true });
 
   const capture = captureSearch(page, state);
+  let mixed;
   try {
     const input = page.locator('#search-input:visible, input[placeholder*="搜索"]:visible').first();
     const inputReady = await input.waitFor({ state: "visible", timeout: Math.min(3_000, remainingTime(deadline)) })
@@ -215,15 +290,7 @@ export async function startSearch(page: Page, state: SearchState, deadline: numb
       if (!inputReady) {
         await classifyAccess(page, navigation);
         // The discover page can render a hidden search control. Open its public search page.
-        const url = new URL("/search_result", origin);
-        url.searchParams.set("keyword", keyword);
-        url.searchParams.set("source", "web_explore_feed");
-        const result = await page.goto(url.href, { waitUntil: "domcontentloaded", timeout: remainingTime(deadline) })
-          .catch(error => {
-            if (error instanceof Error && error.message.includes("net::ERR_ABORTED")) return undefined;
-            throw error;
-          });
-        if (page.url() !== "about:blank") await classifyAccess(page, result?.status());
+        await gotoSearch(page, keyword, deadline);
       } else if (await input.isEditable()) {
         await input.fill(keyword, { timeout: Math.min(5_000, remainingTime(deadline)) });
         await input.press("Enter", { timeout: Math.min(5_000, remainingTime(deadline)) });
@@ -236,10 +303,11 @@ export async function startSearch(page: Page, state: SearchState, deadline: numb
         throw new XiaohongshuError("unknown_access_state", "未能操作小红书搜索框。");
       throw error;
     }
-    return await readBatch(page, state, deadline, capture, new Set(), true);
+    mixed = await readBatch(page, state, deadline, capture, new Set(), true);
   } finally {
     capture.close();
   }
+  return state.imageOnly ? preferImageSearch(page, state, mixed, deadline) : mixed;
 }
 
 export async function loadSearch(page: Page, state: SearchState, deadline: number): Promise<Batch<SearchHit>> {
@@ -248,7 +316,7 @@ export async function loadSearch(page: Page, state: SearchState, deadline: numbe
 
   await classifyAccess(page);
   const before = await readScreen(page);
-  if (before.end || before.empty) return { items: mergeCards(before.cards, state.metadata), end: true };
+  if (before.end || before.empty) return { items: searchHits(before.cards, state), end: true };
   const capture = captureSearch(page, state);
   try {
     await page.evaluate(selector => {
