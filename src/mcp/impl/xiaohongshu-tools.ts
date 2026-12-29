@@ -72,7 +72,7 @@ export class XiaohongshuMcpClient implements McpProvider {
       }),
       defineTool({
         name: "xiaohongshu_get_note",
-        description: "使用搜索返回的 noteId 读取笔记正文和零基相册图片序号。",
+        description: "使用搜索返回的 noteId 读取笔记正文、零基相册图片序号和可见主评论。评论条数上限由服务配置决定。hasMoreComments 表示是否确认还有更多主评论。",
         inputSchema: getNoteInput, outputSchema: noteDetail,
         execute: input => this.operations.getNote(input),
       }),

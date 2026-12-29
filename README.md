@@ -141,7 +141,7 @@ docker run -d --name xiaohongshu-mcp --init --shm-size=512m \
 | --- | --- | --- | --- |
 | `xiaohongshu_check_login` | 无 | 无 | 账户状态、说明和首页笔记可读性 |
 | `xiaohongshu_search_notes` | `keyword` | `offset`、`limit` | 笔记摘要和 `noteId` |
-| `xiaohongshu_get_note` | `noteId` | 无 | 正文、来源链接和有序相册索引 |
+| `xiaohongshu_get_note` | `noteId` | 无 | 正文、来源链接、有序相册索引、可见主评论（默认最多 5 条）和 `hasMoreComments` |
 | `xiaohongshu_view_note_image` | `noteId`、`imageIndex` | 无 | 单张相册图片 |
 | `xiaohongshu_list_comments` | `noteId` | `offset`、`limit` | 主评论、`rootCommentId` 和配图索引 |
 | `xiaohongshu_list_comment_replies` | `noteId`、`rootCommentId` | `offset`、`limit` | 指定主评论下的回复、`replyId` 和配图索引 |
@@ -149,15 +149,18 @@ docker run -d --name xiaohongshu-mcp --init --shm-size=512m \
 
 先搜索，再用返回的 `noteId` 查看笔记或评论。用 `rootCommentId` 查看该评论下的回复，查看回复配图时再带上 `replyId`。如果笔记提示不可用，可以重新搜索后再试。
 
+笔记详情的 `comments` 默认返回前 5 条可见主评论，可通过服务配置的 `note.commentLimit` 调整上限。`hasMoreComments` 为 `true` 时，可调用 `xiaohongshu_list_comments`，将 `offset` 设为本次返回的评论条数，继续读取。
+
 列表的 `offset` 和图片的 `imageIndex` 都从 0 开始。列表每次可取 1–50 条，搜索默认 10 条，评论和回复默认 20 条。返回 `page.hasMore: true` 时，可以把当前 `offset` 加上返回条数继续读取。
 
 ## 可选配置
 
-可以在项目根目录创建本地 `config.json`，也可通过 `XIAOHONGSHU_CONFIG` 指定其他 JSON 文件。相对资料目录以配置文件所在目录为基准。优先级为 **环境变量 > JSON 文件 > 内置默认值**。例如，下面的 `config.json` 把本机端口改为 3100。
+可以在项目根目录创建本地 `config.json`，也可通过 `XIAOHONGSHU_CONFIG` 指定其他 JSON 文件。相对资料目录以配置文件所在目录为基准。优先级为 **环境变量 > JSON 文件 > 内置默认值**。服务在启动时读取配置。下面的示例将本机端口设为 3100，并让笔记详情最多返回 10 条主评论。
 
 ```json
 {
-  "server": { "port": 3100 }
+  "server": { "port": 3100 },
+  "note": { "commentLimit": 10 }
 }
 ```
 
@@ -170,8 +173,11 @@ docker run -d --name xiaohongshu-mcp --init --shm-size=512m \
 | `browser.profileDir` | `.xiaohongshu-profile`，容器内为 `/var/lib/xiaohongshu-mcp` | `XIAOHONGSHU_PROFILE` |
 | `browser.headed` | `false` | `XIAOHONGSHU_HEADED`，设为 `1` 启用窗口 |
 | `login.timeoutMs` | `60000` | `XIAOHONGSHU_LOGIN_TIMEOUT_MS` |
+| `note.commentLimit` | `5`，允许 1–50 的整数 | `XIAOHONGSHU_NOTE_COMMENT_LIMIT` |
 | `pageCache.maxPages` | `6` | `XIAOHONGSHU_MAX_PAGES` |
 | `pageCache.idleTtlMs` | `300000` | `XIAOHONGSHU_PAGE_IDLE_TTL_MS` |
 | `pageCache.taskTimeoutSeconds` | `45` | `XIAOHONGSHU_BROWSER_TASK_TIMEOUT_SECONDS` |
+
+在 Docker 中使用配置文件时，可在启动命令中加入 `--mount "type=bind,source=$PWD/config.json,target=/app/config.json,readonly"`。
 
 开启 HTTP 认证后，在 MCP 客户端配置 `Authorization: Bearer <你的密钥>`。登录状态保存在 `.xiaohongshu-profile/storage-state.json`，请和本地密钥一起妥善保存。

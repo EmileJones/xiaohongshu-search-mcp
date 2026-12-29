@@ -55,6 +55,7 @@ export class BrowserXiaohongshuClient implements XiaohongshuOperations {
   constructor(
     private readonly browser: Pick<BrowserSession, "refresh" | "createTab">,
     private readonly config: AppConfig["pageCache"],
+    private readonly noteConfig: AppConfig["note"],
   ) {}
 
   async close(): Promise<void> {
@@ -99,14 +100,16 @@ export class BrowserXiaohongshuClient implements XiaohongshuOperations {
   getNote(input: NoteLocation) {
     return this.withNote(input, async (note, deadline) => {
       const detail = await note.readDetail(deadline);
+      const comments = await note.listComments({ offset: 0, limit: this.noteConfig.commentLimit }, deadline);
       return {
         noteId: input.noteId,
         title: detail.title,
         authorName: detail.authorName,
-        noteType: detail.noteType,
         sourceLink: note.sourceLink,
         text: detail.text,
         images: imagePositions(detail.images),
+        comments: comments.items.map(rootComment),
+        hasMoreComments: comments.page.hasMore,
       };
     });
   }

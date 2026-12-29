@@ -114,7 +114,7 @@ test("a tab created after its caller timed out is closed without running the old
 async function mcpClient(t, browser) {
   const operations = new BrowserXiaohongshuClient(browser, {
     maxPages: 2, idleTtlMs: 30_000, taskTimeoutSeconds: limit / 1_000,
-  });
+  }, { commentLimit: 5 });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const server = createMcpServer([new XiaohongshuMcpClient(operations)]);
   const client = new Client({ name: "deadline-test", version: "1.0.0" });
