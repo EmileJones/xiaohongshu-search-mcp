@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { imageIndex, imagePosition } from "./image.js";
-import { getNoteInput } from "./note.js";
+import { getNoteInput } from "./note-location.js";
 import { limit, offset } from "./pagination.js";
 
 const commentId = z.string().regex(/^[a-z\d_-]{1,128}$/i);

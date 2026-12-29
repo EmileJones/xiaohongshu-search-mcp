@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { loadConfig } from "../dist/config.js";
 import { launchChromium } from "../dist/xiaohongshu/impl/browser/impl/chromium.js";
 import { BrowserXiaohongshuClient } from "../dist/xiaohongshu/impl/playwright-xiaohongshu-client.js";
 import { BrowserTab } from "../dist/xiaohongshu/impl/pages/impl/browser-tab.js";
@@ -13,6 +17,7 @@ const replyPath = "/api/sns/web/v2/comment/sub/page";
 const rootPicture = "https://sns-webpic-qc.xhscdn.com/fixture-root.webp";
 const replyPicture = "https://sns-webpic-qc.xhscdn.com/fixture-reply.webp";
 const deadline = () => Date.now() + 12_000;
+const pageCache = { maxPages: 1, idleTtlMs: 300_000, taskTimeoutSeconds: 10 };
 
 function row(id, fields = {}) {
   return {
@@ -149,7 +154,7 @@ test("note page keeps DOM order, scopes replies, and reads only response attachm
   const client = new BrowserXiaohongshuClient({
     refresh: async () => 1,
     createTab: async () => { assert.equal(++borrows, 1); return tab; },
-  }, { maxPages: 1, idleTtlMs: 300_000, taskTimeoutSeconds: 10 });
+  }, pageCache, { commentLimit: 5 });
   try {
     const query = { noteId, offset: 0, limit: 1 };
     const rootQuery = { ...query, rootCommentId: "root-a" };
@@ -180,9 +185,68 @@ test("note page recognizes a scoped empty list without a rendered container", as
     { items: [], page: { hasMore: false }, completed: [] });
 });
 
+for (const [count, commentLimit] of [[3, 5], [5, 5], [6, 5], [8, 7]]) {
+  test(`note detail returns up to ${commentLimit} of ${count} visible root comments`, async t => {
+    const directory = await mkdtemp(join(tmpdir(), "xhs-comment-config-"));
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    const path = join(directory, "config.json");
+    await writeFile(path, JSON.stringify(commentLimit === 5 ? {} : { note: { commentLimit } }));
+    const config = loadConfig({ XIAOHONGSHU_CONFIG: path });
+    const ids = Array.from({ length: count }, (_, index) => `root-${index + 1}`);
+    const cards = ids.map(id => `<div class="parent-comment">
+      <div class="comment-item" id="comment-${id}"><div class="note-text">${id}</div></div>
+    </div>`);
+    const html = `<!doctype html>
+      <div class="note-container">
+        <div class="note-content"><div class="desc">正文</div></div>
+        <div class="comments-container" style="height: 36px; overflow-y: auto">${cards.slice(0, 5).join("")}</div>
+      </div>
+      <script>
+        const commentsUrl = "${rootPath}?note_id=${noteId}";
+        fetch(commentsUrl);
+        if (${count} > 5) {
+          const container = document.querySelector(".comments-container");
+          container.addEventListener("scroll", async () => {
+            await fetch(commentsUrl + "&cursor=next");
+            container.insertAdjacentHTML("beforeend", ${JSON.stringify(cards.slice(5).join(""))});
+          }, { once: true });
+        }
+      </script>`;
+    const { tab } = await fixture(t, html, url => {
+      const next = url.searchParams.has("cursor");
+      return { json: payload((next ? ids.slice(5) : ids.slice(0, 5)).map(id => row(id)), !next && count > 5) };
+    });
+    const client = new BrowserXiaohongshuClient({
+      refresh: async () => 1, createTab: async () => tab,
+    }, pageCache, config.note);
+    try {
+      const detail = await client.getNote({ noteId });
+      assert.equal(detail.text, "正文");
+      assert.equal("noteType" in detail, false);
+      assert.deepEqual(detail.comments.map(comment => comment.rootCommentId), ids.slice(0, commentLimit));
+      assert.equal(detail.hasMoreComments, count > commentLimit);
+      if (detail.hasMoreComments) {
+        const next = await client.listComments({ noteId, offset: detail.comments.length, limit: 20 });
+        assert.deepEqual(next.items.map(comment => comment.rootCommentId), ids.slice(commentLimit));
+        assert.equal(next.page.hasMore, false);
+      }
+    } finally {
+      await client.close();
+    }
+  });
+}
+
 test("note page maps an explicit matched response block before returning any results", async t => {
   const html = `<!doctype html><div class="note-container"><div class="note-content">正文</div></div>
     <script>fetch("${rootPath}?note_id=${noteId}");</script>`;
-  const { notePage } = await fixture(t, html, () => ({ status: 429, json: {} }));
+  const { tab, notePage } = await fixture(t, html, () => ({ status: 429, json: {} }));
   await assert.rejects(notePage.listComments({ offset: 0, limit: 20 }, deadline()), { code: "rate_limited" });
+  const client = new BrowserXiaohongshuClient({
+    refresh: async () => 1, createTab: async () => tab,
+  }, pageCache, { commentLimit: 5 });
+  try {
+    await assert.rejects(client.getNote({ noteId }), { code: "rate_limited" });
+  } finally {
+    await client.close();
+  }
 });

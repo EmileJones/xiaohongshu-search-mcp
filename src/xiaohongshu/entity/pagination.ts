@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 export const offset = z.number().int().nonnegative().optional().default(0);
-export const limit = z.number().int().min(1).max(50);
+export const maxPageSize = 50;
+export const limit = z.number().int().min(1).max(maxPageSize);
 
 export interface PageQuery {
   offset: number;

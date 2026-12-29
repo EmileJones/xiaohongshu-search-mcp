@@ -19,6 +19,7 @@ const secondKeyword = "第二个关键词";
 const thirdKeyword = "第三个关键词";
 const searchPath = "/api/sns/web/v2/search/notes";
 const feedPath = "/api/sns/web/v1/feed";
+const rootCommentPath = "/api/sns/web/v2/comment/page";
 
 function webp() {
   return new Response(image, { headers: { "Content-Type": "image/webp" } });
@@ -94,6 +95,9 @@ test("official UI fixture confirms ordered search cards, captured-link restore, 
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort();
     if (url.pathname === "/explore") return route.fulfill({ contentType: "text/html", body: homeFixture() });
+    if (url.pathname === rootCommentPath) {
+      return route.fulfill({ json: { code: 0, data: { comments: [], has_more: false } } });
+    }
     if (url.pathname === searchPath) {
       const { keyword: query, page } = route.request().postDataJSON();
       if (![keyword, secondKeyword, thirdKeyword].includes(query))
@@ -173,7 +177,7 @@ test("official UI fixture confirms ordered search cards, captured-link restore, 
   const client = new BrowserXiaohongshuClient({
     refresh: async () => version,
     createTab: async () => { created++; return new BrowserTab(await context.newPage()); },
-  }, { maxPages: 3, idleTtlMs: 300_000, taskTimeoutSeconds: 10 });
+  }, { maxPages: 3, idleTtlMs: 300_000, taskTimeoutSeconds: 10 }, { commentLimit: 5 });
   try {
     const query = { keyword, offset: 0, limit: 1 };
     const hit = (await client.searchNotes(query)).items[0];
@@ -182,6 +186,8 @@ test("official UI fixture confirms ordered search cards, captured-link restore, 
     const location = { noteId: hit.noteId };
     const detail = await client.getNote(location);
     assert.deepEqual(detail.images, [{ imageIndex: 0 }, { imageIndex: 1 }]);
+    assert.deepEqual(detail.comments, []);
+    assert.equal(detail.hasMoreComments, false);
     assert.equal(opened.length, 4);
     await client.searchNotes({ ...query, keyword: secondKeyword });
     assert.deepEqual(await client.getNote(location), detail);
@@ -285,6 +291,7 @@ function noteFixture() {
       [1, 0, 1, 0].map(index => '<div class="swiper-slide" data-swiper-slide-index="' + index +
         '"><img src="${photo}-' + index + '"></div>').join('');
     document.body.append(article);
+    await fetch(${JSON.stringify(rootCommentPath)} + "?note_id=" + id);
   }`;
 }
 

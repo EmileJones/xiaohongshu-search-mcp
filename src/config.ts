@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { limit, maxPageSize } from "./xiaohongshu/entity/pagination.js";
 
 const defaultProfileDir = fileURLToPath(new URL("../.xiaohongshu-profile", import.meta.url));
 const defaultConfigPath = fileURLToPath(new URL("../config.json", import.meta.url));
@@ -25,6 +26,9 @@ const fileConfigSchema = z.strictObject({
   }).optional(),
   login: z.strictObject({
     timeoutMs: timerDurationSchema.optional(),
+  }).optional(),
+  note: z.strictObject({
+    commentLimit: limit.optional(),
   }).optional(),
   pageCache: z.strictObject({
     maxPages: maxPagesSchema.optional(),
@@ -58,6 +62,10 @@ function readConfigFile(path: string, optional: boolean) {
 export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
   const path = env.XIAOHONGSHU_CONFIG ? resolve(env.XIAOHONGSHU_CONFIG) : defaultConfigPath;
   const file = readConfigFile(path, !env.XIAOHONGSHU_CONFIG);
+  const commentLimit = limit.safeParse(Number(env.XIAOHONGSHU_NOTE_COMMENT_LIMIT ?? file.note?.commentLimit ?? 5));
+  if (!commentLimit.success) {
+    throw new Error(`XIAOHONGSHU_NOTE_COMMENT_LIMIT must be an integer between 1 and ${maxPageSize}`);
+  }
   const pageIdleTtlMs = Number(env.XIAOHONGSHU_PAGE_IDLE_TTL_MS ?? file.pageCache?.idleTtlMs ?? 300_000);
   if (!timerDurationSchema.safeParse(pageIdleTtlMs).success) {
     throw new Error("XIAOHONGSHU_PAGE_IDLE_TTL_MS must be a positive timer duration");
@@ -103,6 +111,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
       responseTimeoutMs: 8_000,
     }),
     login: Object.freeze({ timeoutMs: loginTimeoutMs }),
+    note: Object.freeze({ commentLimit: commentLimit.data }),
     pageCache: Object.freeze({ idleTtlMs: pageIdleTtlMs, maxPages, taskTimeoutSeconds }),
   });
 }
@@ -122,6 +131,9 @@ export interface AppConfig {
   };
   readonly login: {
     readonly timeoutMs: number;
+  };
+  readonly note: {
+    readonly commentLimit: number;
   };
   readonly pageCache: {
     readonly idleTtlMs: number;

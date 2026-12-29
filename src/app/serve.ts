@@ -107,7 +107,7 @@ export async function serve(): Promise<void> {
     return closing;
   };
   try {
-    xiaohongshu = new BrowserXiaohongshuClient(browser, config.pageCache);
+    xiaohongshu = new BrowserXiaohongshuClient(browser, config.pageCache, config.note);
     const provider = new XiaohongshuMcpClient(xiaohongshu);
     const { transport, host, port, apiKey } = config.server;
     if (transport === "stdio") await startStdio(provider, close);
