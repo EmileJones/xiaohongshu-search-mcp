@@ -5,6 +5,7 @@ import { launchChromium } from "../dist/xiaohongshu/impl/browser/impl/chromium.j
 import { BrowserXiaohongshuClient } from "../dist/xiaohongshu/impl/playwright-xiaohongshu-client.js";
 import { BrowserTab } from "../dist/xiaohongshu/impl/pages/impl/browser-tab.js";
 import { NotePage } from "../dist/xiaohongshu/impl/pages/impl/note-page.js";
+import { openNote } from "../dist/xiaohongshu/impl/pages/impl/note-detail.js";
 import { downloadImage, imageCandidates } from "../dist/xiaohongshu/impl/utils/download-image.js";
 
 const origin = "https://www.xiaohongshu.com";
@@ -25,7 +26,7 @@ function webp() {
   return new Response(image, { headers: { "Content-Type": "image/webp" } });
 }
 
-test("image transport selects one candidate and validates HTTPS redirects", async () => {
+test("image transport uses allowed candidates and validates HTTPS redirects", async () => {
   const requested = [];
   const result = await downloadImage(
     imageCandidates({ url_default: "https://untrusted.example/a", url: "http://" + host + "/fixture" }),
@@ -61,6 +62,42 @@ test("image transport selects one candidate and validates HTTPS redirects", asyn
   assert.equal(redirects, 3);
 });
 
+test("image transport tries the next distinct candidate after an interrupted response", async () => {
+  const requested = [];
+  const signals = [];
+  const result = await downloadImage([photo, photo + "#duplicate", photo + "-backup", photo + "-unused"],
+    async (url, { signal }) => {
+      requested.push(url.href);
+      signals.push(signal);
+      if (requested.length > 1) return webp();
+      const body = new ReadableStream({
+        pull(controller) { controller.error(new Error("Connection interrupted")); },
+      });
+      return new Response(body, { headers: { "content-type": "image/webp" } });
+    });
+  assert.deepEqual(requested, [photo, photo + "-backup"]);
+  assert.equal(signals[0], signals[1]);
+  assert.equal(result.data, image.toString("base64"));
+});
+
+test("image transport stops trying candidates on rate limits or timeout", async () => {
+  const candidates = [photo, photo + "-backup"];
+  const requested = [];
+  await assert.rejects(downloadImage(candidates, async url => {
+    requested.push(url.href);
+    return new Response(null, { status: 429 });
+  }), { code: "rate_limited" });
+  assert.deepEqual(requested, [photo]);
+
+  requested.length = 0;
+  await assert.rejects(downloadImage(candidates, async (url, { signal }) => {
+    requested.push(url.href);
+    await delay(200, undefined, { signal });
+    return webp();
+  }, 20), { code: "timeout" });
+  assert.deepEqual(requested, [photo]);
+});
+
 test("image transport checks signature, streaming size and deadline", async () => {
   await assert.rejects(downloadImage([photo], async () => new Response("not image data", {
     headers: { "content-type": "image/png" },
@@ -83,6 +120,60 @@ test("image transport checks signature, streaming size and deadline", async () =
     await delay(200, undefined, { signal: options.signal });
     return webp();
   }, 20), { code: "timeout" });
+});
+
+test("detail merges album addresses in source order and recovers missing albums", async t => {
+  const browser = await launchChromium(false);
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  const href = origin + "/explore/" + id;
+  const feedAlbum = [{ url_default: photo + "-feed", url_pre: photo + "-preview" }];
+  const pageAlbum = [
+    { urlDefault: photo + "-preview", infoList: [{ url: photo + "-initial" }] },
+    { urlPre: photo + "-second" },
+  ];
+  const cases = [
+    { feedAlbum, pageAlbum, indices: [1, 0, 0], length: 1, images: [
+      [0, [photo + "-feed", photo + "-preview", photo + "-initial", photo + "-slide-0"]],
+    ] },
+    { feedAlbum: [], pageAlbum, indices: [], length: 2, images: [
+      [0, [photo + "-preview", photo + "-initial"]], [1, [photo + "-second"]],
+    ] },
+    { pageAlbum, indices: [0], length: 2, images: [
+      [0, [photo + "-preview", photo + "-initial", photo + "-slide-0"]], [1, [photo + "-second"]],
+    ] },
+    { feedAlbum: [], pageAlbum, pageNoteId: other, indices: [2, 2], length: null, images: [
+      [2, [photo + "-slide-2"]],
+    ] },
+    { feedAlbum: [], pageAlbum, type: "video", indices: [0], length: 0, images: [] },
+    { feedAlbum: [], indices: [], length: 0, images: [] },
+  ];
+  for (const fixture of cases) {
+    const page = await context.newPage();
+    const card = { note_id: id, type: fixture.type ?? "normal", image_list: fixture.feedAlbum };
+    const state = { note: { noteDetailMap: { [id]: { note: {
+      noteId: fixture.pageNoteId ?? id, imageList: fixture.pageAlbum,
+    } } } } };
+    const slides = fixture.indices.map(index => `<div class="swiper-slide" data-swiper-slide-index="${index}">
+      <img src="${photo}-slide-${index}"></div>`).join("");
+    await page.route("**/*", route => {
+      const url = new URL(route.request().url());
+      if (url.href === href) return route.fulfill({ contentType: "text/html", body: `
+        <div id="noteContainer"><h1 id="detail-title">Fixture</h1>${slides}</div>
+        <script>
+          window.__INITIAL_STATE__ = ${JSON.stringify(state)};
+          fetch("${feedPath}", { method: "POST" });
+        </script>` });
+      if (url.origin === origin && url.pathname === feedPath) {
+        return route.fulfill({ json: { code: 0, data: { items: [{ note_card: card }] } } });
+      }
+      return route.abort();
+    });
+    const detail = await openNote(page, { id, originalHref: href, keyword: "" }, Date.now() + 10_000);
+    assert.equal(detail.albumLength, fixture.length);
+    assert.deepEqual([...detail.images], fixture.images);
+    await page.close();
+  }
 });
 
 test("official UI fixture confirms ordered search cards, captured-link restore, and zero-based album", async t => {

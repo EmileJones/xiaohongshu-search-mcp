@@ -26,6 +26,14 @@ type FeedNote = {
   type?: unknown;
   image_list?: unknown;
 };
+
+type PageImage = {
+  urlDefault?: unknown;
+  urlPre?: unknown;
+  url?: unknown;
+  infoList?: { url?: unknown }[];
+};
+
 export function detailId(value: string): string | undefined {
   const url = URL.parse(value);
   if (url?.origin !== origin) return undefined;
@@ -40,8 +48,8 @@ function text(value: unknown): string | null {
   return typeof value === "string" ? value.trim() || null : null;
 }
 
-async function readVisibleDetail(page: Page) {
-  return page.evaluate(selector => {
+async function readVisibleDetail(page: Page, noteId: string) {
+  return page.evaluate(({ selector, noteId }) => {
     const visible = (element: Element) => Boolean(element.getClientRects().length) &&
       getComputedStyle(element).visibility !== "hidden";
     const root = [...document.querySelectorAll(selector)].find(visible);
@@ -63,6 +71,19 @@ async function readVisibleDetail(page: Page) {
         });
       return [{ index, urls }];
     });
+    const state = (window as Window & {
+      __INITIAL_STATE__?: { note?: { noteDetailMap?: Record<string, {
+        note?: { noteId?: unknown; type?: unknown; imageList?: PageImage[] };
+      }> } };
+    }).__INITIAL_STATE__;
+    const initialNote = state?.note?.noteDetailMap?.[noteId]?.note;
+    const pageNote = initialNote?.noteId === noteId ? initialNote : undefined;
+    const pageAlbum = Array.isArray(pageNote?.imageList) ? pageNote.imageList.map(entry => ({
+      url_default: entry?.urlDefault,
+      url_pre: entry?.urlPre,
+      url: entry?.url,
+      info_list: Array.isArray(entry?.infoList) ? entry.infoList.map(item => ({ url: item?.url })) : undefined,
+    })) : [];
     return {
       title: getText("#detail-title, .note-content .title"),
       authorName: getText(".author-container .username, .author-wrapper .username, .author-container .name"),
@@ -70,26 +91,33 @@ async function readVisibleDetail(page: Page) {
       hasContent: [...root.querySelectorAll(
         "#detail-title, #detail-desc, .note-content, .media-container, .swiper-slide, .comments-container",
       )].some(visible),
-      video: Boolean(root.querySelector("video, .video-player")),
+      video: pageNote?.type === "video" || Boolean(root.querySelector("video, .video-player")),
+      pageAlbum,
       slides,
     };
-  }, detailSelector);
+  }, { selector: detailSelector, noteId });
 }
 
 function readNote(ui: NonNullable<Awaited<ReturnType<typeof readVisibleDetail>>>, note?: FeedNote): ReadNote {
   const noteType = note?.type === "video" || ui.video ? "video"
-    : note?.type === "normal" || note?.type === "image" || ui.slides.length > 0 ? "image" : "unknown";
+    : note?.type === "normal" || note?.type === "image" || ui.pageAlbum.length > 0 ||
+      ui.slides.length > 0 ? "image" : "unknown";
   const images = new Map<number, string[]>();
   const album = Array.isArray(note?.image_list) ? note.image_list : null;
+  const albumLength = album?.length || ui.pageAlbum.length || (ui.slides.length ? null : album?.length ?? null);
   const dom = new Map<number, string[]>();
   for (const { index, urls } of ui.slides) {
     dom.set(index, [...new Set([...(dom.get(index) ?? []), ...urls])]);
   }
 
   if (noteType !== "video") {
-    if (album !== null) {
-      for (const [index, image] of album.entries()) {
-        const candidates = [...new Set([...imageCandidates(image), ...(dom.get(index) ?? [])])];
+    if (albumLength !== null) {
+      for (let index = 0; index < albumLength; index++) {
+        const candidates = [...new Set([
+          ...imageCandidates(album?.[index]),
+          ...imageCandidates(ui.pageAlbum[index]),
+          ...(dom.get(index) ?? []),
+        ])];
         if (candidates.length) images.set(index, candidates);
       }
     } else {
@@ -105,7 +133,7 @@ function readNote(ui: NonNullable<Awaited<ReturnType<typeof readVisibleDetail>>>
     noteType,
     text: ui.text || (note?.desc === "" ? "" : null),
     images,
-    albumLength: noteType === "video" ? 0 : album?.length ?? null,
+    albumLength: noteType === "video" ? 0 : albumLength,
   };
 }
 
@@ -184,11 +212,14 @@ export async function openNote(
     for (;;) {
       await assertAvailable(page, feedStatus);
       if (detailId(page.url()) === note.id) {
-        const ui = await readVisibleDetail(page).catch(() => null);
+        const ui = await readVisibleDetail(page, note.id).catch(() => null);
         if (ui?.hasContent) {
           readySince ??= Date.now();
           const pendingBody = typeof payload?.desc === "string" && Boolean(payload.desc.trim()) && !ui.text;
-          if ((payload && !pendingBody) || Date.now() - readySince >= 1_200 || Date.now() >= stepDeadline) {
+          const hasAlbum = (Array.isArray(payload?.image_list) && payload.image_list.length > 0) ||
+            ui.pageAlbum.length > 0 || ui.slides.some(slide => slide.urls.length > 0);
+          if ((payload && !pendingBody && (hasAlbum || ui.video || payload.type === "video")) ||
+              Date.now() - readySince >= 1_200 || Date.now() >= stepDeadline) {
             return readNote(ui, payload);
           }
         }

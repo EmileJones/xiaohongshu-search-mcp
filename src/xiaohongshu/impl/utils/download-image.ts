@@ -56,12 +56,33 @@ function unsupportedImage(): XiaohongshuError {
 export async function downloadImage(
   candidates: string[], fetchImage: typeof fetch = fetch, timeoutMs = imageTimeoutMs,
 ): Promise<ImageBlock> {
-  const first = candidates.map(candidate => target(candidate)).find(candidate => candidate !== null);
-  if (!first) throw rejectedSource();
-  let url: URL = first;
+  const targets = new Set(candidates.flatMap(candidate => {
+    const url = target(candidate);
+    return url ? [url.href] : [];
+  }));
+  if (!targets.size) throw rejectedSource();
 
-  if (timeoutMs <= 0) throw new XiaohongshuError("timeout", "图片下载超时。");
+  if (timeoutMs <= 0) throw downloadTimeout();
   const signal = AbortSignal.timeout(Math.min(imageTimeoutMs, timeoutMs));
+  let firstFailure: unknown;
+  for (const href of targets) {
+    if (signal.aborted) throw downloadTimeout();
+    try {
+      return await downloadCandidate(new URL(href), fetchImage, signal);
+    } catch (error) {
+      if (signal.aborted) throw downloadTimeout();
+      if (error instanceof XiaohongshuError && error.code === "rate_limited") throw error;
+      firstFailure ??= error;
+    }
+  }
+  throw firstFailure;
+}
+
+function downloadTimeout(): XiaohongshuError {
+  return new XiaohongshuError("timeout", "图片下载超时。");
+}
+
+async function downloadCandidate(url: URL, fetchImage: typeof fetch, signal: AbortSignal): Promise<ImageBlock> {
   let response: Response | undefined;
   try {
     for (let redirects = 0; ; redirects++) {
@@ -75,6 +96,7 @@ export async function downloadImage(
       url = next;
     }
 
+    if (response.status === 429) throw new XiaohongshuError("rate_limited", "图片服务器限制了访问频率。");
     if (!response.ok) throw new XiaohongshuError("image_unavailable", "图片服务器未返回可读取的资源。");
     const mimeType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
     if (!mimeType || !["image/jpeg", "image/png", "image/webp", "image/gif"].includes(mimeType) ||
@@ -100,7 +122,6 @@ export async function downloadImage(
     return { type: "image", mimeType, data: data.toString("base64") };
   } catch (error) {
     if (error instanceof XiaohongshuError) throw error;
-    if (signal.aborted) throw new XiaohongshuError("timeout", "图片下载超时。");
     throw new XiaohongshuError("image_unavailable", "未能读取图片资源。");
   } finally {
     void response?.body?.cancel().catch(() => undefined);
